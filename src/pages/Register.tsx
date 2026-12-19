@@ -1,6 +1,6 @@
 // The group register: cycle, pot, who owes what, the ledger, and the treasurer's actions (T032, T033).
 import { Alert, AlertDescription } from '@/components/ui/alert'
-import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog'
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
@@ -13,11 +13,12 @@ import { Input } from '@/components/ui/input'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { useState, type FormEvent } from 'react'
 import { Link } from '@tanstack/react-router'
-import { errorText, queueWrite, receiptUrl, useRegister, type LedgerRow, type Membership, type Register as Reg } from '../api'
+import { errorText, queueWrite, receiptUrl, useCall, useRegister, type Proposal, type LedgerRow, type Membership, type Register as Reg } from '../api'
 import { confirm, dismiss, type Op, type OutboxItem } from '../offline/outbox'
 import GroupNav from './GroupNav'
+import { payloadOf } from './Votes'
 import {
-  cyclesWithoutPayoutTo, investedThisCycle, isReversed, METHODS, owes, owesTotal, payoutAllowed, pot, refundDue, txnRequired, welfare,
+  cyclesWithoutPayoutTo, investedThisCycle, isReversed, METHODS, OFFSET, offsetThisCycle, owes, owesTotal, payoutAllowed, pot, proposalUsed, refundDue, txnRequired, welfare,
 } from '../server/rules'
 import { cycleLabel, formatDate, formatDay, formatMoney, t } from '../i18n'
 import { cycleStats } from '../lib/stats'
@@ -210,6 +211,9 @@ export default function Register({ groupId, userId }: { groupId: string; userId:
                       </DropdownMenuTrigger>
                       <DropdownMenuContent align="end" className="w-auto min-w-44">
                         {m.total > 0 && <DropdownMenuItem onClick={() => setPaying(m.userId)}>{t('reg.recordPayment')}</DropdownMenuItem>}
+                        {m.total > 0 && m.userId === cycle.recipientUserId && (
+                          <DropdownMenuItem onClick={() => void queue('recordPayment', { userId: m.userId, amount: m.total, paymentMethod: OFFSET })}>{t('reg.fromPayout')}</DropdownMenuItem>
+                        )}
                         {m.refund > 0 && (
                           <DropdownMenuItem onClick={() => {
                             const amount = Number(prompt(t('pay.amount'), String(m.refund)))
@@ -242,17 +246,16 @@ export default function Register({ groupId, userId }: { groupId: string; userId:
       </section>
 
       {treasurer && cycle && (
-        <div className="flex flex-col gap-1">
-          <Button
-            size="lg"
-            className="min-h-11"
-            disabled={!canPayOut || potNow === 0}
-            onClick={() => queue('recordEntry', { type: 'PAYOUT', amount: potNow, paymentMethod: 'CASH' })}
-          >
-            {t('reg.recordPayout', { amount: formatMoney(potNow) })}
-          </Button>
-          {!canPayOut && <p className="text-xs text-muted-foreground">{t('error.PAYOUT_BLOCKED')}</p>}
-        </div>
+        <Payout
+          groupId={groupId}
+          cycle={cycle.number}
+          canPayOut={canPayOut}
+          potNow={potNow}
+          offset={offsetThisCycle(entries, cycle.recipientUserId, cycle.number)}
+          recipient={name(cycle.recipientUserId)}
+          shortVote={reg.proposals.find((p) => p.kind === 'SHORT_PAYOUT' && p.status !== 'REJECTED' && Number(payloadOf(p).cycle) === cycle.number && !proposalUsed(entries, p.id))}
+          onPay={(refId) => queue('recordEntry', { type: 'PAYOUT', amount: potNow, paymentMethod: 'CASH', ...(refId ? { refId } : {}) })}
+        />
       )}
 
       {ledger.length > 0 && (
@@ -308,6 +311,13 @@ export default function Register({ groupId, userId }: { groupId: string; userId:
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>{leaving ? t('reg.exitConfirm', { name: leaving.displayName }) : ''}</AlertDialogTitle>
+            {leaving && (
+              <AlertDialogDescription>
+                {cycles.some((x) => x.rotation === group.rotation && x.status === 'COMPLETE' && x.recipientUserId === leaving.userId)
+                  ? t('reg.exitCollected', { name: leaving.displayName })
+                  : t('reg.exitNotCollected', { name: leaving.displayName })}
+              </AlertDialogDescription>
+            )}
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>{t('form.cancel')}</AlertDialogCancel>
@@ -418,5 +428,44 @@ function HowToPay({ groupId, text, open, treasurer }: { groupId: string; text: s
         )}
       </div>
     </details>
+  )
+}
+
+/** The treasurer's payout button. Short of money: ask the members, then pay out what was collected. */
+function Payout({ groupId, cycle, canPayOut, potNow, offset, recipient, shortVote, onPay }: {
+  groupId: string; cycle: number; canPayOut: boolean; potNow: number; offset: number; recipient: string; shortVote?: Proposal; onPay: (refId?: string) => void
+}) {
+  const ask = useCall(groupId)
+  const cash = Math.max(potNow - offset, 0)
+  const note = offset > 0 && <p className="text-xs text-muted-foreground">{t('reg.cashNote', { cash: formatMoney(cash), name: recipient, offset: formatMoney(offset) })}</p>
+  if (canPayOut || shortVote?.status === 'PASSED') {
+    return (
+      <div className="flex flex-col gap-1">
+        <Button size="lg" className="min-h-11" disabled={potNow === 0} onClick={() => onPay(canPayOut ? undefined : shortVote!.id)}>
+          {t(canPayOut ? 'reg.recordPayout' : 'reg.recordShortPayout', { amount: formatMoney(potNow) })}
+        </Button>
+        {!canPayOut && <p className="text-xs text-muted-foreground">{t('reg.shortApproved')}</p>}
+        {note}
+      </div>
+    )
+  }
+  return (
+    <div className="flex flex-col gap-2 rounded-xl bg-muted/60 p-4 text-sm">
+      <p>{t('error.PAYOUT_BLOCKED')}</p>
+      {shortVote ? (
+        <p className="text-muted-foreground">
+          {t('reg.shortVoting')} <Link to="/g/$groupId/votes" params={{ groupId }} className="text-primary">{t('nav.votes')} →</Link>
+        </p>
+      ) : (
+        <>
+          <p className="text-muted-foreground">{t('reg.shortHint', { amount: formatMoney(potNow) })}</p>
+          {ask.error && <p className="text-destructive">{errorText(ask.error)}</p>}
+          <Button variant="secondary" className="self-start" disabled={ask.isPending || potNow === 0 || !navigator.onLine} onClick={() => {
+            const reason = prompt(t('reg.shortReason'))?.trim()
+            if (reason) ask.mutate({ name: 'propose', args: { groupId, kind: 'SHORT_PAYOUT', payload: JSON.stringify({ cycle, reason }) } })
+          }}>{t('reg.shortAsk')}</Button>
+        </>
+      )}
+    </div>
   )
 }

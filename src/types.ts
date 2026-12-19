@@ -40,6 +40,8 @@ export interface Membership {
   userId: string
   displayName: string
   email: string | null
+  /** Set for members added without the app (no email). */
+  phone?: string | null
   role: string
   status: string
   payoutPosition: number | null
@@ -104,6 +106,8 @@ export interface Vote {
   proposalId: string
   userId: string
   yes: boolean
+  /** The treasurer who recorded it for a member without the app. */
+  recordedBy?: string | null
 }
 
 export interface WithdrawalRequest {

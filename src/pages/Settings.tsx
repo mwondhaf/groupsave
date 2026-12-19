@@ -40,6 +40,16 @@ export default function Settings({ groupId, userId }: { groupId: string; userId:
     action.mutate({ name: 'setPaymentInstructions', args: { groupId, text } }, { onSuccess: () => setSaved(true) })
   }
 
+  function addMember(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault()
+    const form = e.currentTarget
+    const f = new FormData(form)
+    action.mutate(
+      { name: 'addMember', args: { groupId, displayName: String(f.get('displayName') ?? ''), phone: String(f.get('phone') ?? '') } },
+      { onSuccess: () => form.reset() },
+    )
+  }
+
   function invite(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
     const f = new FormData(e.currentTarget)
@@ -87,7 +97,29 @@ export default function Settings({ groupId, userId }: { groupId: string; userId:
 
       <Card>
         <CardHeader>
-          <CardTitle className="font-serif text-xl font-normal">{t('rules.invite')}</CardTitle>
+          <CardTitle className="font-serif text-xl font-normal">{t('settings.addTitle')}</CardTitle>
+          <CardDescription>{t('settings.addHint')}</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <form onSubmit={addMember}>
+            <FieldGroup>
+              <Field>
+                <FieldLabel htmlFor="add-name">{t('settings.addName')}</FieldLabel>
+                <Input id="add-name" name="displayName" required maxLength={60} autoComplete="off" />
+              </Field>
+              <Field>
+                <FieldLabel htmlFor="add-phone">{t('settings.addPhone')}</FieldLabel>
+                <Input id="add-phone" name="phone" type="tel" inputMode="tel" maxLength={20} placeholder="0772 000 000" />
+              </Field>
+              <Button type="submit" size="lg" className="min-h-11" disabled={action.isPending}>{t('settings.addButton')}</Button>
+            </FieldGroup>
+          </form>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="font-serif text-xl font-normal">{t('settings.inviteTitle')}</CardTitle>
         </CardHeader>
         <CardContent className="flex flex-col gap-4">
           <form onSubmit={invite}>
@@ -131,8 +163,15 @@ export default function Settings({ groupId, userId }: { groupId: string; userId:
         </CardHeader>
         {members.map((m) => (
           <div key={m.userId} className="flex items-center justify-between gap-2 border-t border-border/60 px-4 py-2.5">
-            <span className="truncate font-serif text-lg">{m.displayName}</span>
-            {started ? (
+            <span className="flex min-w-0 flex-col">
+              <span className="truncate font-serif text-lg">{m.displayName}</span>
+              {!m.email && (
+                <span className="text-xs text-muted-foreground">
+                  {t('settings.noApp')}{m.phone && <> · <a href={`tel:${m.phone.replace(/\s/g, '')}`} className="text-primary">{m.phone}</a></>}
+                </span>
+              )}
+            </span>
+            {started || !m.email ? (
               <span className="text-sm text-muted-foreground">{t(`role.${m.role}`)}</span>
             ) : (
               <NativeSelect size="sm" aria-label={t('settings.roleFor', { name: m.displayName })} value={m.role} onChange={(e) => action.mutate({ name: 'assignRole', args: { groupId, userId: m.userId, role: e.target.value } })}>

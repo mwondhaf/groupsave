@@ -27,6 +27,8 @@ export function describe(p: Proposal, name: (id?: unknown) => string): string {
       return `${t('kind.ROLE_CHANGE')}: ${name(x.userId)} → ${t(`role.${x.role}`)}`
     case 'INVESTED_PERCENT':
       return `${t('kind.INVESTED_PERCENT')}: ${x.investedPercent}%`
+    case 'SHORT_PAYOUT':
+      return `${t('kind.SHORT_PAYOUT', { n: Number(x.cycle) })} — ${x.reason}`
     default:
       return `${t('kind.RULE_CHANGE')}: ${Object.entries(x).map(([k, v]) => `${k} = ${v}`).join(', ')}`
   }
@@ -40,6 +42,7 @@ export default function Votes({ groupId, userId }: { groupId: string; userId: st
   const sorted = [...reg.proposals].sort((a, b) => b.createdAt.localeCompare(a.createdAt))
   const open = sorted.filter((p) => p.status === 'OPEN')
   const past = sorted.filter((p) => p.status !== 'OPEN')
+  const treasurer = reg.members.some((m) => m.userId === userId && m.role === 'TREASURER')
 
   return (
     <main className="flex flex-col gap-4">
@@ -53,6 +56,8 @@ export default function Votes({ groupId, userId }: { groupId: string; userId: st
         {open.map((p) => {
           const mine = reg.votes.find((v) => v.proposalId === p.id && v.userId === userId)
           const eligible = p.eligibleUserIds.includes(userId)
+          // Members without the app who haven't voted yet: a treasurer records what they said.
+          const proxies = treasurer ? reg.members.filter((m) => !m.email && p.eligibleUserIds.includes(m.userId) && !reg.votes.some((v) => v.proposalId === p.id && v.userId === m.userId)) : []
           return (
             <Card key={p.id}><CardContent className="flex flex-col gap-2">
               <strong className="font-serif text-lg">{describe(p, name)}</strong>
@@ -70,6 +75,20 @@ export default function Votes({ groupId, userId }: { groupId: string; userId: st
                   <Button disabled={action.isPending || !navigator.onLine} onClick={() => action.mutate({ name: 'vote', args: { proposalId: p.id, yes: true } })}>{t('votes.yes')}</Button>
                   <Button variant="secondary" disabled={action.isPending || !navigator.onLine} onClick={() => action.mutate({ name: 'vote', args: { proposalId: p.id, yes: false } })}>{t('votes.no')}</Button>
                   {!navigator.onLine && <p className="text-sm text-muted-foreground">{t('votes.offline')}</p>}
+                </div>
+              )}
+              {proxies.length > 0 && (
+                <div className="flex flex-col gap-1 border-t border-border/60 pt-2">
+                  <p className="text-xs text-muted-foreground">{t('votes.forNoApp')}</p>
+                  {proxies.map((m) => (
+                    <div key={m.userId} className="flex items-center justify-between gap-2">
+                      <span className="truncate font-serif">{m.displayName}</span>
+                      <span className="flex shrink-0 gap-1">
+                        <Button size="sm" variant="secondary" disabled={action.isPending || !navigator.onLine} onClick={() => action.mutate({ name: 'vote', args: { proposalId: p.id, yes: true, forUserId: m.userId } })}>{t('votes.yes')}</Button>
+                        <Button size="sm" variant="ghost" disabled={action.isPending || !navigator.onLine} onClick={() => action.mutate({ name: 'vote', args: { proposalId: p.id, yes: false, forUserId: m.userId } })}>{t('votes.no')}</Button>
+                      </span>
+                    </div>
+                  ))}
                 </div>
               )}
             </CardContent></Card>
@@ -142,7 +161,7 @@ function NewProposal({ reg, onSubmit, busy }: { reg: Register; onSubmit: (kind: 
       <label>
         {t('votes.kind')}
         <select value={kind} onChange={(e) => setKind(e.target.value as ProposalKind)}>
-          {PROPOSAL_KINDS.map((k) => <option key={k} value={k} disabled={k === 'INVESTED_PERCENT' && !yearOld}>{t(`kind.${k}`)}</option>)}
+          {PROPOSAL_KINDS.filter((k) => k !== 'SHORT_PAYOUT').map((k) => <option key={k} value={k} disabled={k === 'INVESTED_PERCENT' && !yearOld}>{t(`kind.${k}`)}</option>)}
         </select>
       </label>
       {kind === 'INVESTED_PERCENT' && !yearOld && <p className="hint">{t('kind.investedLocked')}</p>}

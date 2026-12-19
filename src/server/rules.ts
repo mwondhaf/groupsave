@@ -265,6 +265,11 @@ export function cyclesWithoutPayoutTo(cycles: CycleLike[], userId: string): numb
 
 export const normaliseTxnId = (id: string) => id.replace(/\s+/g, '').toUpperCase()
 export const txnRequired = (m: string) => m === 'MTN_MOMO' || m === 'AIRTEL_MONEY'
+/** The cycle's recipient pays their own dues out of their payout: no money changes hands. */
+export const OFFSET = 'PAYOUT_OFFSET'
+/** What the recipient's payout already covers of their own dues this cycle (handed over as less cash). */
+export const offsetThisCycle = (entries: Entry[], userId: string, cycle: number) =>
+  sum(live(entries), (e) => e.userId === userId && e.cycleNumber === cycle && e.paymentMethod === OFFSET)
 export const txnKey = (groupId: string, method: string, txnId: string) => `${groupId}#${method}#${normaliseTxnId(txnId)}`
 
 /** Role rules (FR-010a): one role each, 1–2 treasurers. Returns an error code or null. */
@@ -333,8 +338,8 @@ export function drawOrder(userIds: string[], seed: string): string[] {
 
 // ---------- votes (FR-004a, research R14) ----------
 
-export type ProposalKind = 'RULE_CHANGE' | 'WELFARE_OUT' | 'WELFARE_COVER' | 'INVESTED_PERCENT' | 'ROLE_CHANGE'
-export const PROPOSAL_KINDS: ProposalKind[] = ['WELFARE_OUT', 'WELFARE_COVER', 'RULE_CHANGE', 'ROLE_CHANGE', 'INVESTED_PERCENT']
+export type ProposalKind = 'RULE_CHANGE' | 'WELFARE_OUT' | 'WELFARE_COVER' | 'INVESTED_PERCENT' | 'ROLE_CHANGE' | 'SHORT_PAYOUT'
+export const PROPOSAL_KINDS: ProposalKind[] = ['WELFARE_OUT', 'WELFARE_COVER', 'RULE_CHANGE', 'ROLE_CHANGE', 'INVESTED_PERCENT', 'SHORT_PAYOUT']
 export type Decision = 'OPEN' | 'PASSED' | 'REJECTED'
 export const VOTE_DAYS = 7
 
@@ -375,6 +380,11 @@ export function proposalError(kind: string, p: Record<string, unknown>, members:
       return roleChangeError(members, String(p.userId), p.role as Role)
     case 'INVESTED_PERCENT':
       return wholeAtLeast(p.investedPercent, 0, 100) ? null : 'investedPercent'
+    case 'SHORT_PAYOUT':
+      // Pay this cycle's recipient what has been collected, without waiting for everyone (the unpaid share is not carried forward).
+      if (!wholeAtLeast(p.cycle, 1)) return 'cycle'
+      if (!String(p.reason ?? '').trim()) return 'reason'
+      return null
     case 'RULE_CHANGE': {
       const keys = Object.keys(p)
       if (!keys.length || keys.some((k) => !(RULE_FIELDS as readonly string[]).includes(k))) return 'fields'

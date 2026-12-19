@@ -8,7 +8,7 @@ import {
   allocatePayment, approvalsCount, checkRecordedAt, cycleDates, cyclesWithoutPayoutTo, decide, drawOrder,
   eligibleAt, exitStatus, fineToReverse, groupHasRoom, investedThisCycle, isReversed, isYearOld,
   METHODS, MIN_MEMBERS, nextRecipient, normaliseTxnId, owes, ownPaidThisCycle, payoutAllowed,
-  possibleCashDuplicate, pot, PROPOSAL_KINDS, proposalError, proposalUsed, refundDue, roleChangeError,
+  OFFSET, possibleCashDuplicate, pot, PROPOSAL_KINDS, proposalError, proposalUsed, refundDue, roleChangeError,
   RuleError, RULE_FIELDS, shortfall, txnRequired, utLockReason, utValue, VOTE_DAYS, welfare,
   type Role,
 } from './rules'
@@ -219,6 +219,25 @@ export const actions = {
     })
   },
 
+  /** A member without the app (no email): the treasurer records for them, and votes on their behalf. */
+  async addMember(a, caller) {
+    return writeGroup(checkId(a.groupId), async (tx) => {
+      const { group, members } = await loadGroup(a.groupId)
+      requireRole(members, caller.sub, ['TREASURER'])
+      if (!groupHasRoom(members)) throw new RuleError('GROUP_FULL')
+      const displayName = String(a.displayName ?? '').trim().slice(0, 60)
+      if (!displayName) throw new RuleError('VALIDATION', 'displayName')
+      const phone = String(a.phone ?? '').replace(/[^\d+ ]/g, '').trim().slice(0, 20) || null
+      const userId = crypto.randomUUID()
+      const at = now().toISOString()
+      // ponytail: an account no one can sign in to (.invalid never receives mail); linking it to a real email later is not built yet.
+      tx.raw('INSERT INTO "user" (id, name, email, emailVerified, createdAt, updatedAt) VALUES (?, ?, ?, 0, ?, ?)', userId, displayName, `${userId}@no-app.invalid`, at, at)
+      const status = group.currentCycle ? 'WAITING' : 'ACTIVE'
+      tx.insert('membership', { groupId: group.groupId, userId, displayName, email: null, phone, role: 'MEMBER', status })
+      return { userId }
+    })
+  },
+
   async acceptInvite(a, caller) {
     const found = await one<Invite>('SELECT * FROM invite WHERE id = ?', checkId(a.inviteId))
     if (!found || found.token !== a.token) throw new RuleError('NOT_FOUND')
@@ -252,6 +271,7 @@ export const actions = {
       if (group.currentCycle) throw new RuleError('NOT_APPROVED')
       const role = a.role as Role
       if (!ROLES.includes(role) || !members.some((m) => m.userId === a.userId)) throw new RuleError('VALIDATION', 'role')
+      if (role !== 'MEMBER' && !members.find((m) => m.userId === a.userId)?.email) throw new RuleError('VALIDATION', 'a member without the app can only be a member')
       const err = roleChangeError(members, a.userId, role)
       if (err) throw new RuleError(err)
       tx.update('membership', { groupId: group.groupId, userId: a.userId }, { role })
@@ -311,7 +331,9 @@ export const actions = {
       const member = members.find((m) => m.userId === a.userId)
       if (!member) throw new RuleError('NOT_FOUND', 'member')
       const amount = int(a.amount, 'amount', 1)
-      const { method, txn } = paymentFields(a)
+      const offset = a.paymentMethod === OFFSET
+      if (offset && member.userId !== cycle.recipientUserId) throw new RuleError('VALIDATION', 'only this cycle\'s recipient can pay from their payout')
+      const { method, txn } = offset ? { method: OFFSET, txn: null } : paymentFields(a)
       const recordedAt = String(a.recordedAt)
       checkRecordedAt(recordedAt, now(), group.startedAt)
       const receiptKey = await checkReceiptKey(group.groupId, id, a.receiptKey)
@@ -348,7 +370,7 @@ export const actions = {
           recordedBy: 'system', recordedAt: syncedAt, syncedAt,
         }, { orIgnore: true })
       }
-      tx.update('membership', { groupId: group.groupId, userId: member.userId }, { lastPaymentMethod: method })
+      if (!offset) tx.update('membership', { groupId: group.groupId, userId: member.userId }, { lastPaymentMethod: method })
       return { parts: created, fineReversed: fine }
     })
   },
@@ -375,8 +397,16 @@ export const actions = {
       }
 
       if (a.type === 'PAYOUT') {
-        if (!payoutAllowed(members, entries, cycle.number, constitution.contributionAmount)) throw new RuleError('PAYOUT_BLOCKED')
+        // Not everyone has paid: only with a passed short-payout vote for this cycle.
+        let shortVote: string | null = null
+        if (!payoutAllowed(members, entries, cycle.number, constitution.contributionAmount)) {
+          const proposal = a.refId ? await one<Proposal>('SELECT * FROM proposal WHERE id = ?', String(a.refId)) : null
+          if (!proposal || proposal.groupId !== group.groupId || proposal.kind !== 'SHORT_PAYOUT' || proposal.status !== 'PASSED' ||
+              Number(parsePayload(proposal.payload).cycle) !== cycle.number || proposalUsed(entries, proposal.id)) throw new RuleError('PAYOUT_BLOCKED')
+          shortVote = proposal.id
+        }
         const potNow = pot(entries, cycle.number)
+        if (potNow < 1) throw new RuleError('VALIDATION', 'nothing collected yet')
         if (amount !== potNow) throw new RuleError('VALIDATION', `payout must equal the pot (${group.currency} ${potNow})`)
         if (txn) await claimTxn(tx, group.groupId, method!, txn, id)
         // FR-012: a recipient who opted in has the pot invested for them instead of paid out.
@@ -384,7 +414,7 @@ export const actions = {
         const invest = !!recipient?.investPayout && !utLockReason(group.rotationsCompleted, members, constitution.signatoriesRequired)
         const entry = tx.insert('ledger_entry', invest
           ? { ...base, type: 'UT_DEPOSIT', source: 'PAYOUT', userId: cycle.recipientUserId, cycleNumber: cycle.number }
-          : { ...base, type: 'PAYOUT', userId: cycle.recipientUserId, cycleNumber: cycle.number })
+          : { ...base, type: 'PAYOUT', userId: cycle.recipientUserId, cycleNumber: cycle.number, refId: shortVote })
         if (invest && !group.lastReviewAt) tx.update('savings_group', { groupId: group.groupId }, { lastReviewAt: base.syncedAt })
         tx.update('cycle', { groupId: group.groupId, number: cycle.number }, { status: 'COMPLETE' })
         const next = await openNextCycle(tx, group, constitution, members, cycles, cycle)
@@ -516,6 +546,9 @@ export const actions = {
       const payload = parsePayload(a.payload)
       if (kind === 'INVESTED_PERCENT' && !isYearOld(group.startedAt, now())) throw new RuleError('LOCKED', 'the group is not 12 months old yet')
       if (kind === 'RULE_CHANGE') for (const k of Object.keys(payload)) if (!(RULE_FIELDS as readonly string[]).includes(k)) delete payload[k]
+      if (kind === 'ROLE_CHANGE' && payload.role !== 'MEMBER' && !members.find((m) => m.userId === payload.userId)?.email) {
+        throw new RuleError('VALIDATION', 'a member without the app can only be a member')
+      }
       const err = proposalError(kind, payload, members)
       if (err) throw new RuleError(err === 'TREASURER_LIMIT' ? err : 'VALIDATION', err === 'TREASURER_LIMIT' ? undefined : err)
       const proposal = tx.insert('proposal', {
@@ -534,11 +567,17 @@ export const actions = {
       const proposal = (await one<Proposal>('SELECT * FROM proposal WHERE id = ?', a.proposalId))!
       const { group, members } = await loadGroup(proposal.groupId)
       if (!members.some((m) => m.userId === caller.sub)) throw new RuleError('FORBIDDEN')
+      // A treasurer records the vote of a member without the app (said at a meeting or on WhatsApp).
+      const voter = a.forUserId ? String(a.forUserId) : caller.sub
+      if (voter !== caller.sub) {
+        requireRole(members, caller.sub, ['TREASURER'])
+        if (!members.some((m) => m.userId === voter && !m.email)) throw new RuleError('FORBIDDEN')
+      }
       if (proposal.status !== 'OPEN' || proposal.closesAt <= now().toISOString()) throw new RuleError('CLOSED')
-      if (!proposal.eligibleUserIds.includes(caller.sub)) throw new RuleError('NOT_ELIGIBLE')
+      if (!proposal.eligibleUserIds.includes(voter)) throw new RuleError('NOT_ELIGIBLE')
       const votes = await all<Vote>('SELECT * FROM vote WHERE proposal_id = ?', proposal.id)
-      if (votes.some((v) => v.userId === caller.sub)) throw new RuleError('ALREADY_VOTED')
-      tx.insert('vote', { id: `${proposal.id}#${caller.sub}`, groupId: group.groupId, proposalId: proposal.id, userId: caller.sub, yes: !!a.yes })
+      if (votes.some((v) => v.userId === voter)) throw new RuleError('ALREADY_VOTED')
+      tx.insert('vote', { id: `${proposal.id}#${voter}`, groupId: group.groupId, proposalId: proposal.id, userId: voter, yes: !!a.yes, recordedBy: voter === caller.sub ? null : caller.sub })
 
       // Counted from the vote rows themselves (plus this one); the write guard serialises voters.
       const yesCount = votes.filter((v) => v.yes).length + (a.yes ? 1 : 0)

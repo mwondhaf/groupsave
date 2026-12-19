@@ -55,6 +55,11 @@ export class Tx {
     this.stmts.push(env.DB.prepare(sql).bind(...sets.map((k) => toDb(snake(k), set[k])), ...where.map((k) => toDb(snake(k), key[k]))))
   }
 
+  /** A statement the camelCase mapping can't write, e.g. Better Auth's own "user" table. */
+  raw(sql: string, ...args: unknown[]) {
+    this.stmts.push(env.DB.prepare(sql).bind(...args))
+  }
+
   delete(table: string, key: Row) {
     const where = Object.keys(key)
     this.stmts.push(env.DB.prepare(`DELETE FROM ${table} WHERE ${where.map((k) => `${snake(k)} = ?`).join(' AND ')}`).bind(...where.map((k) => key[k])))

@@ -4,7 +4,7 @@ import {
   proposalError, proposalUsed, shortfall, utLockReason, votesNeeded, withdrawalApproved, exitStatus, fineId, fineToReverse, groupHasRoom,
   investedThisCycle, lateMembers, live, nextRecipient, normaliseTxnId, owes, ownPaidThisCycle,
   paidThisCycle, payoutAllowed, possibleCashDuplicate, pot, refundDue, roleChangeError, RuleError,
-  txnRequired, utBookValue, utValue, welfare, type Entry, type Member,
+  OFFSET, offsetThisCycle, txnRequired, utBookValue, utValue, welfare, type Entry, type Member,
 } from '../src/server/rules'
 
 let n = 0
@@ -292,5 +292,24 @@ describe('gates (FR-009, FR-010, FR-012)', () => {
     const paid = [e({ type: 'CONTRIBUTION', amount: 30_000, userId: 'c', cycleNumber: 2 })]
     expect(shortfall(paid, 'c', 2, 50_000)).toBe(20_000)
     expect(shortfall([...paid, e({ type: 'WELFARE_COVER', amount: 20_000, userId: 'c', cycleNumber: 2 })], 'c', 2, 50_000)).toBe(0)
+  })
+})
+
+describe('emergencies and members without the app', () => {
+  it('a short payout needs a cycle and a reason', () => {
+    expect(proposalError('SHORT_PAYOUT', { cycle: 3, reason: 'Okello left after a funeral' }, [])).toBeNull()
+    expect(proposalError('SHORT_PAYOUT', { cycle: 3 }, [])).toBe('reason')
+    expect(proposalError('SHORT_PAYOUT', { reason: 'x' }, [])).toBe('cycle')
+  })
+
+  it("counts what the recipient's payout covers of their own dues, not reversed ones", () => {
+    const e = [
+      { id: 'a#1', type: 'CONTRIBUTION', amount: 50_000, userId: 'u', cycleNumber: 2, paymentId: 'a', paymentMethod: OFFSET },
+      { id: 'a#2', type: 'LEVY', amount: 5_000, userId: 'u', cycleNumber: 2, paymentId: 'a', paymentMethod: OFFSET },
+      { id: 'b#1', type: 'CONTRIBUTION', amount: 50_000, userId: 'u', cycleNumber: 1, paymentId: 'b', paymentMethod: OFFSET },
+      { id: 'c#1', type: 'CONTRIBUTION', amount: 50_000, userId: 'v', cycleNumber: 2, paymentId: 'c', paymentMethod: 'CASH' },
+    ] as Entry[]
+    expect(offsetThisCycle(e, 'u', 2)).toBe(55_000)
+    expect(offsetThisCycle([...e, { id: 'r', type: 'REVERSAL', amount: 50_000, reversesId: 'a' } as Entry], 'u', 2)).toBe(0)
   })
 })
