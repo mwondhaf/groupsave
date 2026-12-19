@@ -44,7 +44,7 @@ export default function Votes({ groupId, userId }: { groupId: string; userId: st
   return (
     <main className="flex flex-col gap-4">
       <GroupNav groupId={groupId} />
-      <h1 className="font-serif text-4xl tracking-tight">{t('votes.title')}</h1>
+      <h1 className="font-serif text-3xl tracking-tight">{t('votes.title')}</h1>
       {action.error && <Alert variant="destructive"><AlertDescription>{errorText(action.error)}</AlertDescription></Alert>}
 
       <h2 className="font-serif text-2xl">{t('votes.open')}</h2>

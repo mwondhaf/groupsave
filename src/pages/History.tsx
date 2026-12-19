@@ -23,7 +23,7 @@ export default function History({ groupId }: { groupId: string }) {
       <GroupNav groupId={groupId} />
       <div className="flex flex-col gap-1">
         <p className="text-xs tracking-wide text-muted-foreground uppercase">{group.name}</p>
-        <h1 className="font-serif text-4xl tracking-tight">{t('hist.title')}</h1>
+        <h1 className="font-serif text-3xl tracking-tight">{t('hist.title')}</h1>
       </div>
 
       {stats.length === 0 ? (

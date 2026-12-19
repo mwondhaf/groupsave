@@ -113,23 +113,20 @@ function Gate() {
 
   if (!user && session.isPending) return <p className="px-6 pt-16 text-muted-foreground">{t('app.loading')}</p>
   return (
-    <div key={lang} className="mx-auto flex w-full max-w-[640px] flex-col gap-8 px-6 pt-14 pb-20">
-      <header className="noprint flex items-end justify-between gap-4">
-        <Link to="/" className="flex flex-col gap-2">
-          <span className="font-serif text-4xl leading-none tracking-tight text-foreground sm:text-5xl">
-            Group<em className="text-primary italic">Save</em>
-          </span>
-          <span className="text-[0.7rem] tracking-[0.14em] text-muted-foreground uppercase">Group savings</span>
+    <div key={lang} className="mx-auto flex w-full max-w-[640px] flex-col gap-6 px-5 pt-8 pb-16">
+      <header className="noprint flex items-center justify-between gap-4">
+        <Link to="/" className="font-serif text-3xl leading-none tracking-tight text-foreground">
+          Group<em className="text-primary italic">Save</em>
         </Link>
         <span className="flex items-center gap-2">
           <span className={online ? 'size-2 rounded-full bg-primary' : 'size-2 rounded-full bg-destructive'} role="status" aria-label={online ? 'online' : 'offline'} />
-          <NativeSelect aria-label={t('app.language')} value={lang} onChange={(e) => changeLanguage(e.target.value as Lang)} size="sm" className="w-28 shrink-0">
-            <NativeSelectOption value="en">English</NativeSelectOption>
-            <NativeSelectOption value="lg">Luganda</NativeSelectOption>
+          <NativeSelect aria-label={t('app.language')} value={lang} onChange={(e) => changeLanguage(e.target.value as Lang)} size="sm" className="w-20 shrink-0">
+            <NativeSelectOption value="en">EN</NativeSelectOption>
+            <NativeSelectOption value="lg">LG</NativeSelectOption>
           </NativeSelect>
           {user && (
-            <Button variant="ghost" size="sm" onClick={() => void signOut()} aria-label={t('app.signOut')}>
-              <LogOutIcon className="sm:hidden" /><span className="hidden sm:inline">{t('app.signOut')}</span>
+            <Button variant="ghost" size="icon-lg" className="size-10" onClick={() => void signOut()} aria-label={t('app.signOut')} title={t('app.signOut')}>
+              <LogOutIcon />
             </Button>
           )}
         </span>
@@ -192,7 +189,7 @@ function SignIn({ online, onDone }: { online: boolean; onDone: () => void }) {
   if (!online) return <Alert variant="destructive"><AlertDescription>{t('auth.offline')}</AlertDescription></Alert>
   return (
     <main className="flex flex-col gap-6">
-      <h1 className="font-serif text-4xl tracking-tight text-balance">{t('auth.title')}</h1>
+      <h1 className="font-serif text-3xl tracking-tight text-balance">{t('auth.title')}</h1>
       {error && <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}
       <form onSubmit={submit}>
         <FieldGroup>

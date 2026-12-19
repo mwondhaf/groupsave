@@ -23,7 +23,7 @@ export default function Join({ inviteId, token }: { inviteId: string; token: str
 
   return (
     <main className="flex flex-col gap-6">
-      <h1 className="font-serif text-4xl tracking-tight text-balance">{t('join.title')}</h1>
+      <h1 className="font-serif text-3xl tracking-tight text-balance">{t('join.title')}</h1>
       {accept.error && <Alert variant="destructive"><AlertDescription>{errorText(accept.error)}</AlertDescription></Alert>}
       <form onSubmit={join}>
         <FieldGroup>

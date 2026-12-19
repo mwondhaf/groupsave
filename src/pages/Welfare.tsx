@@ -51,7 +51,7 @@ export default function Welfare({ groupId, userId }: { groupId: string; userId: 
   return (
     <main className="flex flex-col gap-4">
       <GroupNav groupId={groupId} />
-      <h1 className="font-serif text-4xl tracking-tight">{t('welfare.title')}</h1>
+      <h1 className="font-serif text-3xl tracking-tight">{t('welfare.title')}</h1>
       <Card><CardContent className="flex flex-col gap-1"><span className="text-xs tracking-wide text-muted-foreground uppercase">{t('welfare.balance')}</span><strong className="font-serif text-3xl">{formatMoney(welfare(entries))}</strong></CardContent></Card>
 
       {approved.length > 0 && (

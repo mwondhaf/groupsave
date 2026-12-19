@@ -45,7 +45,7 @@ export default function Rules({ groupId, userId }: { groupId: string; userId: st
   return (
     <main className="flex flex-col gap-4">
       <GroupNav groupId={groupId} />
-      <h1 className="font-serif text-4xl tracking-tight text-balance">{group.name} — {t('rules.title')}</h1>
+      <h1 className="font-serif text-3xl tracking-tight text-balance">{group.name} — {t('rules.title')}</h1>
       <p className="text-xs tracking-wide text-muted-foreground uppercase">{t('rules.version', { v: c.version })}</p>
       {action.error && <Alert variant="destructive"><AlertDescription>{errorText(action.error)}</AlertDescription></Alert>}
 

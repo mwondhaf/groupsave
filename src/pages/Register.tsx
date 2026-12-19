@@ -3,10 +3,11 @@ import { Alert, AlertDescription } from '@/components/ui/alert'
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { Card, CardContent } from '@/components/ui/card'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import { Bars } from '@/components/charts'
-import { ChevronRightIcon, DownloadIcon, PrinterIcon, Share2Icon } from 'lucide-react'
+import { ChevronRightIcon, DownloadIcon, EllipsisIcon, ImageIcon, PrinterIcon, Share2Icon, Undo2Icon } from 'lucide-react'
 import { Field, FieldGroup, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
@@ -18,8 +19,8 @@ import GroupNav from './GroupNav'
 import {
   cyclesWithoutPayoutTo, investedThisCycle, isReversed, METHODS, owes, owesTotal, payoutAllowed, pot, refundDue, txnRequired, welfare,
 } from '../server/rules'
-import { cycleLabel, formatDate, formatDay, formatMonth, formatMoney, t } from '../i18n'
-import { cycleStats, memberTotals } from '../lib/stats'
+import { cycleLabel, formatDate, formatDay, formatMoney, t } from '../i18n'
+import { cycleStats } from '../lib/stats'
 import { initials } from './Member'
 import { resizeImage } from '../lib/resizeImage'
 import { buildCycleSummary, shareToWhatsApp } from '../lib/share'
@@ -61,6 +62,7 @@ export default function Register({ groupId, userId }: { groupId: string; userId:
   const [paying, setPaying] = useState<string>() // member userId the payment form is open for
   const [leaving, setLeaving] = useState<Row | null>(null)
   const [error, setError] = useState<string>()
+  const [allPayments, setAllPayments] = useState(false)
 
   if (!reg) return <p>{loadError ?? t('app.loading')}</p>
   const { group, constitution: c, members, cycles, entries } = reg
@@ -123,10 +125,15 @@ export default function Register({ groupId, userId }: { groupId: string; userId:
       }),
     )
 
+  const latest = stats[stats.length - 1]
+  const ledger = [...groups.entries()]
+  const shown = allPayments ? ledger : ledger.slice(0, 8)
+  const label = 'text-xs tracking-wide text-muted-foreground uppercase'
+
   return (
     <main className="flex flex-col gap-4">
       <GroupNav groupId={groupId} />
-      <h1 className="font-serif text-4xl tracking-tight text-balance">{group.name}</h1>
+      <h1 className="font-serif text-3xl tracking-tight text-balance">{group.name}</h1>
       {offlineSince && <Alert><AlertDescription>{t('app.offline', { time: formatDate(offlineSince) })}</AlertDescription></Alert>}
       {(error || loadError) && <Alert variant="destructive"><AlertDescription>{error ?? loadError}</AlertDescription></Alert>}
 
@@ -134,39 +141,45 @@ export default function Register({ groupId, userId }: { groupId: string; userId:
         <p>{t('reg.noCycle')} <Link to="/g/$groupId/rules" params={{ groupId }}>{t('rules.title')}</Link></p>
       ) : (
         <>
-          <div className="flex items-center justify-between gap-2">
-            <p className="min-w-0 text-xs tracking-wide text-muted-foreground uppercase">{t('reg.cycle', { n: cycle.number, name: name(cycle.recipientUserId), deadline: formatDay(cycle.deadline) })}</p>
-            <div className="noprint flex shrink-0 gap-1">
-              {([[share, Share2Icon, 'reg.share'], [() => exportCsv(reg, name), DownloadIcon, 'reg.export'], [() => window.print(), PrinterIcon, 'reg.print']] as const).map(([go, Icon, label]) => (
-                <Button key={label} variant="ghost" size="icon-lg" className="size-10" onClick={go} aria-label={t(label)} title={t(label)}><Icon /></Button>
-              ))}
-            </div>
-          </div>
-          <div className="grid grid-cols-2 gap-2">
-            <Card><CardContent className="flex flex-col gap-1"><span className="text-xs tracking-wide text-muted-foreground uppercase">{t('reg.pot')}</span><strong className="font-serif text-3xl">{formatMoney(potNow)}</strong></CardContent></Card>
-            <Card><CardContent className="flex flex-col gap-1"><span className="text-xs tracking-wide text-muted-foreground uppercase">{t('reg.welfare')}</span><strong className="font-serif text-3xl">{formatMoney(welfare(entries))}</strong></CardContent></Card>
-          </div>
-          {meRow && <Standing groupId={groupId} row={meRow} saved={memberTotals(entries, meRow.userId).saved} />}
-          {stats.length > 0 && (
-            <Card>
-              <CardHeader>
-                <CardDescription className="text-xs tracking-wide uppercase">{t('hist.collected')}</CardDescription>
-                <CardTitle className="text-sm font-normal text-muted-foreground">{t('hist.paidOf', { paid: stats[stats.length - 1]!.paidCount, due: stats[stats.length - 1]!.dueCount })} · {formatMonth(cycle.startsAt)}</CardTitle>
-              </CardHeader>
-              <CardContent className="flex flex-col gap-3">
+          <Card>
+            <CardContent className="flex flex-col gap-3">
+              <div className="flex items-start justify-between gap-2">
+                <p className={`min-w-0 pt-1 ${label}`}>{t('reg.cycle', { n: cycle.number, name: name(cycle.recipientUserId), deadline: formatDay(cycle.deadline) })}</p>
+                <div className="noprint -mt-2 -mr-2 flex shrink-0">
+                  {([[share, Share2Icon, 'reg.share'], [() => exportCsv(reg, name), DownloadIcon, 'reg.export'], [() => window.print(), PrinterIcon, 'reg.print']] as const).map(([go, Icon, l]) => (
+                    <Button key={l} variant="ghost" size="icon-lg" className="size-10" onClick={go} aria-label={t(l)} title={t(l)}><Icon /></Button>
+                  ))}
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-4">
+                <p className="flex flex-col gap-1"><span className={label}>{t('reg.pot')}</span><strong className="font-serif text-3xl font-normal tabular-nums">{formatMoney(potNow)}</strong></p>
+                <p className="flex flex-col gap-1"><span className={label}>{t('reg.welfare')}</span><strong className="font-serif text-3xl font-normal tabular-nums">{formatMoney(welfare(entries))}</strong></p>
+              </div>
+              {latest && (
+                <div className="flex flex-col gap-1.5">
+                  <div className="h-1.5 overflow-hidden rounded-full bg-muted">
+                    <div className="h-full rounded-full bg-primary" style={{ width: `${latest.dueCount ? (100 * latest.paidCount) / latest.dueCount : 0}%` }} />
+                  </div>
+                  <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
+                    <span>{t('hist.paidOf', { paid: latest.paidCount, due: latest.dueCount })}</span>
+                    <Link to="/g/$groupId/history" params={{ groupId }} className="inline-flex items-center gap-1 tracking-wide text-primary uppercase">
+                      {t('hist.open')}<ChevronRightIcon className="size-3.5" />
+                    </Link>
+                  </div>
+                </div>
+              )}
+              {stats.length > 1 && (
                 <Bars
-                  data={stats.slice(-12).map((s) => ({ key: s.number, label: cycleLabel(s.startsAt, c.frequency), value: s.collected, current: s.number === cycle.number, detail: t('hist.paidOf', { paid: s.paidCount, due: s.dueCount }) }))}
-                  target={stats[stats.length - 1]!.expected}
+                  data={stats.slice(-12).map((x) => ({ key: x.number, label: cycleLabel(x.startsAt, c.frequency), value: x.collected, current: x.number === cycle.number, detail: t('hist.paidOf', { paid: x.paidCount, due: x.dueCount }) }))}
+                  target={latest!.expected}
                   targetLabel={t('hist.target')}
                   format={formatMoney}
-                  height={88}
+                  height={64}
                 />
-                <Link to="/g/$groupId/history" params={{ groupId }} className="inline-flex items-center gap-1 self-end text-xs tracking-wide text-primary uppercase">
-                  {t('hist.open')}<ChevronRightIcon className="size-3.5" />
-                </Link>
-              </CardContent>
-            </Card>
-          )}
+              )}
+            </CardContent>
+          </Card>
+          {meRow && <Standing groupId={groupId} row={meRow} />}
         </>
       )}
 
@@ -176,115 +189,139 @@ export default function Register({ groupId, userId }: { groupId: string; userId:
         </div>
       )}
 
-      <div className="flex flex-col gap-2">
-        {rows.map((m) => (
-          <Card key={m.userId}>
-            <CardContent className="flex flex-col gap-2">
-            <div className="flex items-center justify-between gap-2">
-              <Link to="/g/$groupId/m/$userId" params={{ groupId, userId: m.userId }} className="group/name flex min-w-0 items-center gap-2">
-                <Avatar size="sm"><AvatarFallback className="text-[0.65rem]">{initials(m.displayName)}</AvatarFallback></Avatar>
-                <strong className="truncate font-serif text-lg underline-offset-4 group-hover/name:underline">{m.displayName}</strong>
-              </Link>
-              <span className="flex flex-wrap items-center justify-end gap-1 text-sm">
-                {m.status !== 'ACTIVE' && <Badge variant="outline">{t(`status.${m.status}`)}</Badge>}
-                {m.total === 0 ? (cycle && m.status !== 'EXITED' && m.status !== 'WAITING' ? <Badge>{t('reg.paidInFull')}</Badge> : '') : (
-                  <>
-                    {m.late && <Badge variant="destructive">{t('reg.late')}</Badge>}
-                    {t('reg.owes')} {formatMoney(m.total)}
-                  </>
-                )}
-              </span>
-            </div>
-            {m.total > 0 && (
-              <p className="text-xs tracking-wide text-muted-foreground uppercase">
-                {[
-                  m.owed.contribution && t('reg.contributionOwed', { amount: formatMoney(m.owed.contribution) }),
-                  m.owed.levy && t('reg.levyOwed', { amount: formatMoney(m.owed.levy) }),
-                  m.owed.fines && t('reg.finesOwed', { amount: formatMoney(m.owed.fines) }),
-                  m.owed.cover && t('reg.coverOwed', { amount: formatMoney(m.owed.cover) }),
-                ].filter(Boolean).join(' · ')}
-              </p>
-            )}
-            {(m.refund > 0 || m.invested > 0) && (
-              <p className="text-xs text-muted-foreground">
-                {m.refund > 0 && t('reg.refundDue', { amount: formatMoney(m.refund) })}
-                {m.invested > 0 && ` · ${t('reg.invested', { amount: formatMoney(m.invested) })}`}
-              </p>
-            )}
-            {treasurer && cycle && (
-              <div className="noprint flex flex-wrap gap-2">
-                {m.total > 0 && paying !== m.userId && <Button onClick={() => setPaying(m.userId)}>{t('reg.recordPayment')}</Button>}
-                {m.refund > 0 && (
-                  <Button variant="secondary" onClick={() => {
-                    const amount = Number(prompt(t('pay.amount'), String(m.refund)))
-                    if (amount > 0) void queue('recordEntry', { type: 'REFUND', userId: m.userId, amount, paymentMethod: 'CASH' })
-                  }}>{t('reg.recordRefund')}</Button>
-                )}
-                {(m.status === 'ACTIVE' || m.status === 'WAITING') && m.userId !== userId && (
-                  <Button variant="secondary" onClick={() => setLeaving(m)}>{t('reg.exit')}</Button>
+      <section className="flex flex-col gap-2">
+        <h2 className={label}>{t('reg.members', { n: rows.length })}</h2>
+        <Card className="gap-0 py-0">
+          {rows.map((m) => {
+            const parts = [
+              m.owed.contribution && t('reg.contributionOwed', { amount: formatMoney(m.owed.contribution) }),
+              m.owed.levy && t('reg.levyOwed', { amount: formatMoney(m.owed.levy) }),
+              m.owed.fines && t('reg.finesOwed', { amount: formatMoney(m.owed.fines) }),
+              m.owed.cover && t('reg.coverOwed', { amount: formatMoney(m.owed.cover) }),
+            ].filter(Boolean)
+            const notes = [
+              parts.length > 1 && parts.join(' · '),
+              m.refund > 0 && t('reg.refundDue', { amount: formatMoney(m.refund) }),
+              m.invested > 0 && t('reg.invested', { amount: formatMoney(m.invested) }),
+            ].filter(Boolean)
+            const actions = treasurer && cycle && (m.total > 0 || m.refund > 0 || ((m.status === 'ACTIVE' || m.status === 'WAITING') && m.userId !== userId))
+            return (
+              <div key={m.userId} className="flex flex-col gap-2 border-b border-border/60 px-4 py-3 last:border-b-0">
+                <div className="flex items-center gap-2">
+                  <Link to="/g/$groupId/m/$userId" params={{ groupId, userId: m.userId }} className="group/name flex min-w-0 flex-1 items-center gap-2">
+                    <Avatar size="sm"><AvatarFallback className="text-[0.65rem]">{initials(m.displayName)}</AvatarFallback></Avatar>
+                    <span className="truncate font-serif text-lg underline-offset-4 group-hover/name:underline">{m.displayName}</span>
+                  </Link>
+                  <span className="flex shrink-0 items-center gap-1 text-sm tabular-nums">
+                    {m.status !== 'ACTIVE' && <Badge variant="outline">{t(`status.${m.status}`)}</Badge>}
+                    {m.total === 0 ? (cycle && m.status !== 'EXITED' && m.status !== 'WAITING' ? <Badge variant="secondary">{t('reg.paid')}</Badge> : null) : (
+                      <>
+                        {m.late && <Badge variant="destructive">{t('reg.late')}</Badge>}
+                        <span className="text-destructive">{formatMoney(m.total)}</span>
+                      </>
+                    )}
+                  </span>
+                  {actions && (
+                    <DropdownMenu>
+                      <DropdownMenuTrigger render={<Button variant="ghost" size="icon-lg" className="noprint -mr-2 size-10" aria-label={t('reg.actionsFor', { name: m.displayName })} />}>
+                        <EllipsisIcon />
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="end" className="w-auto min-w-44">
+                        {m.total > 0 && <DropdownMenuItem onClick={() => setPaying(m.userId)}>{t('reg.recordPayment')}</DropdownMenuItem>}
+                        {m.refund > 0 && (
+                          <DropdownMenuItem onClick={() => {
+                            const amount = Number(prompt(t('pay.amount'), String(m.refund)))
+                            if (amount > 0) void queue('recordEntry', { type: 'REFUND', userId: m.userId, amount, paymentMethod: 'CASH' })
+                          }}>{t('reg.recordRefund')}</DropdownMenuItem>
+                        )}
+                        {(m.status === 'ACTIVE' || m.status === 'WAITING') && m.userId !== userId && (
+                          <DropdownMenuItem variant="destructive" onClick={() => setLeaving(m)}>{t('reg.exit')}</DropdownMenuItem>
+                        )}
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                  )}
+                </div>
+                {notes.length > 0 && <p className="pl-10 text-xs text-muted-foreground">{notes.join(' · ')}</p>}
+                {paying === m.userId && (
+                  <form onSubmit={(e) => submitPayment(e, m)}>
+                    <FieldGroup>
+                      <PaymentFields m={m} />
+                      <div className="flex flex-wrap gap-2">
+                        <Button type="submit">{t('form.save')}</Button>
+                        <Button type="button" variant="secondary" onClick={() => setPaying(undefined)}>{t('form.cancel')}</Button>
+                      </div>
+                    </FieldGroup>
+                  </form>
                 )}
               </div>
-            )}
-            {paying === m.userId && (
-              <form onSubmit={(e) => submitPayment(e, m)}>
-                <FieldGroup>
-                  <PaymentFields m={m} />
-                  <div className="flex flex-wrap gap-2">
-                    <Button type="submit">{t('form.save')}</Button>
-                    <Button type="button" variant="secondary" onClick={() => setPaying(undefined)}>{t('form.cancel')}</Button>
-                  </div>
-                </FieldGroup>
-              </form>
-            )}
-            </CardContent>
-          </Card>
-        ))}
-      </div>
+            )
+          })}
+        </Card>
+      </section>
 
       {treasurer && cycle && (
-        <Button
-          disabled={!canPayOut || potNow === 0}
-          title={canPayOut ? undefined : t('error.PAYOUT_BLOCKED')}
-          onClick={() => queue('recordEntry', { type: 'PAYOUT', amount: potNow, paymentMethod: 'CASH' })}
-        >
-          {t('reg.recordPayout', { amount: formatMoney(potNow) })}
-        </Button>
+        <div className="flex flex-col gap-1">
+          <Button
+            size="lg"
+            className="min-h-11"
+            disabled={!canPayOut || potNow === 0}
+            onClick={() => queue('recordEntry', { type: 'PAYOUT', amount: potNow, paymentMethod: 'CASH' })}
+          >
+            {t('reg.recordPayout', { amount: formatMoney(potNow) })}
+          </Button>
+          {!canPayOut && <p className="text-xs text-muted-foreground">{t('error.PAYOUT_BLOCKED')}</p>}
+        </div>
       )}
-      {treasurer && cycle && !canPayOut && <p className="text-sm text-muted-foreground">{t('error.PAYOUT_BLOCKED')}</p>}
 
-      <h2 className="font-serif text-2xl">{t('reg.ledger')}</h2>
-      <div className="flex flex-col gap-2">
-        {[...groups.entries()].map(([k, parts]) => {
-          const first = parts[0]
-          if (!first) return null
-          const reversed = isReversed(entries, first.id)
-          return (
-            <Card key={k}>
-              <CardContent className="flex flex-col gap-1">
-              <div className="flex items-center justify-between gap-2">
-                <span className={reversed ? 'text-muted-foreground line-through' : undefined}>{name(first.userId)} · {parts.map((p) => `${t(`type.${p.type}`)} ${formatMoney(p.amount)}`).join(' + ')}</span>
-                {reversed && <Badge variant="outline">{t('reg.reversed')}</Badge>}
-              </div>
-              <p className="text-xs tracking-wide text-muted-foreground uppercase">
-                {first.paymentMethod && `${t(`method.${first.paymentMethod}`)} `}
-                {first.transactionId && `· ${first.transactionId} `}
-                · {t('reg.recordedSynced', { recorded: formatDate(first.recordedAt), synced: first.syncedAt ? formatDate(first.syncedAt) : '—' })}
-                {first.reason && ` · ${first.reason}`}
-              </p>
-              <div className="noprint flex flex-wrap gap-2">
-                {first.receiptKey && <Button variant="ghost" onClick={() => openReceipt(first.receiptKey!)}>{t('reg.receipt')}</Button>}
-                {treasurer && !reversed && first.type !== 'REVERSAL' && first.type !== 'PAYOUT' && (
-                  <Button variant="ghost" onClick={() => {
-                    const reason = prompt(t('reg.reverseReason'))?.trim()
-                    if (reason) void queue('reverseEntry', { targetId: k, reason })
-                  }}>{t('reg.reverse')}</Button>
-                )}
-              </div>
-              </CardContent>
-            </Card>
-          )
-        })}
-      </div>
+      {ledger.length > 0 && (
+        <section className="flex flex-col gap-2">
+          <h2 className={label}>{t('reg.ledger')}</h2>
+          <Card className="gap-0 py-0">
+            {shown.map(([k, parts]) => {
+              const first = parts[0]
+              if (!first) return null
+              const reversed = isReversed(entries, first.id)
+              const canReverse = treasurer && !reversed && first.type !== 'REVERSAL' && first.type !== 'PAYOUT'
+              return (
+                <div key={k} className="flex items-start gap-2 border-b border-border/60 px-4 py-3 last:border-b-0">
+                  <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+                    <span className="flex items-baseline justify-between gap-2">
+                      <span className={reversed ? 'truncate text-muted-foreground line-through' : 'truncate'}>{name(first.userId)}</span>
+                      <span className={reversed ? 'shrink-0 tabular-nums text-muted-foreground line-through' : 'shrink-0 font-medium tabular-nums'}>{formatMoney(parts.reduce((sum, p) => sum + p.amount, 0))}</span>
+                    </span>
+                    <span className="text-xs text-muted-foreground">
+                      {[
+                        reversed && t('reg.reversed'),
+                        parts.length > 1 ? parts.map((p) => `${t(`type.${p.type}`)} ${formatMoney(p.amount)}`).join(' + ') : t(`type.${first.type}`),
+                        first.paymentMethod && t(`method.${first.paymentMethod}`),
+                        first.transactionId,
+                        formatDate(first.recordedAt),
+                        // ponytail: sync time only when it came in late (offline), else it repeats the recorded time
+                        first.syncedAt && Date.parse(first.syncedAt) - Date.parse(first.recordedAt) > 15 * 60_000 && t('reg.syncedAt', { time: formatDate(first.syncedAt) }),
+                        first.reason,
+                      ].filter(Boolean).join(' · ')}
+                    </span>
+                  </div>
+                  <div className="noprint -my-1.5 -mr-2 flex shrink-0">
+                    {first.receiptKey && (
+                      <Button variant="ghost" size="icon-lg" className="size-10" aria-label={t('reg.receipt')} title={t('reg.receipt')} onClick={() => openReceipt(first.receiptKey!)}><ImageIcon /></Button>
+                    )}
+                    {canReverse && (
+                      <Button variant="ghost" size="icon-lg" className="size-10" aria-label={t('reg.reverse')} title={t('reg.reverse')} onClick={() => {
+                        const reason = prompt(t('reg.reverseReason'))?.trim()
+                        if (reason) void queue('reverseEntry', { targetId: k, reason })
+                      }}><Undo2Icon /></Button>
+                    )}
+                  </div>
+                </div>
+              )
+            })}
+          </Card>
+          {ledger.length > shown.length && (
+            <Button variant="ghost" className="self-center" onClick={() => setAllPayments(true)}>{t('reg.showAll', { n: ledger.length })}</Button>
+          )}
+        </section>
+      )}
       <AlertDialog open={!!leaving} onOpenChange={(open) => { if (!open) setLeaving(null) }}>
         <AlertDialogContent>
           <AlertDialogHeader>
@@ -357,18 +394,17 @@ function OutboxRow({ item, name }: { item: OutboxItem; name: (id?: string | null
 }
 
 /** The signed-in member's own line, first thing on the register. */
-function Standing({ groupId, row, saved }: { groupId: string; row: Row; saved: number }) {
+function Standing({ groupId, row }: { groupId: string; row: Row }) {
   const paid = row.total === 0
   return (
     <Link to="/g/$groupId/m/$userId" params={{ groupId, userId: row.userId }} className="group/me rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-ring">
-      <Card className="transition-colors group-hover/me:bg-accent">
+      <Card size="sm" className="transition-colors group-hover/me:bg-accent">
         <CardContent className="flex items-center justify-between gap-3">
-          <span className="flex flex-col gap-1">
+          <span className="flex min-w-0 flex-col">
             <span className="text-xs tracking-wide text-muted-foreground uppercase">{t('me.standing')}</span>
-            <span className={paid ? 'font-serif text-2xl' : 'font-serif text-2xl text-destructive'}>
+            <span className={paid ? 'font-serif text-xl' : 'font-serif text-xl text-destructive'}>
               {paid ? t('reg.paidInFull') : `${t('reg.owes')} ${formatMoney(row.total)}`}
             </span>
-            <span className="text-xs text-muted-foreground">{t('me.saved')}: {formatMoney(saved)}</span>
           </span>
           <span className="inline-flex shrink-0 items-center gap-1 text-xs tracking-wide text-primary uppercase">{t('me.view')}<ChevronRightIcon className="size-3.5" /></span>
         </CardContent>

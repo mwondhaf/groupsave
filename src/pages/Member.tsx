@@ -42,7 +42,7 @@ export default function Member({ groupId, memberId, userId }: { groupId: string;
         <Avatar className="size-14"><AvatarFallback className="bg-secondary font-serif text-xl text-secondary-foreground">{initials(m.displayName)}</AvatarFallback></Avatar>
         <div className="flex min-w-0 flex-col gap-1">
           <p className="text-xs tracking-wide text-muted-foreground uppercase">{m.userId === userId ? t('me.yours') : t('me.title')}</p>
-          <h1 className="truncate font-serif text-4xl leading-none tracking-tight">{m.displayName}</h1>
+          <h1 className="truncate font-serif text-3xl leading-none tracking-tight">{m.displayName}</h1>
           <span className="flex flex-wrap gap-1">
             {m.role !== 'MEMBER' && <Badge variant="secondary">{t(`role.${m.role}`)}</Badge>}
             {m.status !== 'ACTIVE' && <Badge variant="outline">{t(`status.${m.status}`)}</Badge>}

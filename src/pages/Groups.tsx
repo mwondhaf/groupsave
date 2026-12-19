@@ -54,7 +54,7 @@ export default function Groups({ userId }: { userId: string }) {
   return (
     <main className="flex flex-col gap-4">
       <div className="flex items-end justify-between gap-3">
-        <h1 className="font-serif text-4xl tracking-tight">{t('groups.title')}</h1>
+        <h1 className="font-serif text-3xl tracking-tight">{t('groups.title')}</h1>
         {!creating && <Button onClick={() => setCreating(true)}>{t('groups.create')}</Button>}
       </div>
       {error && <Alert variant="destructive"><AlertDescription>{errorText(error)}</AlertDescription></Alert>}

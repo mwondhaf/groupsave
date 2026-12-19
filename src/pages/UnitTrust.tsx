@@ -45,7 +45,7 @@ export default function UnitTrust({ groupId, userId }: { groupId: string; userId
   return (
     <main className="flex flex-col gap-4">
       <GroupNav groupId={groupId} />
-      <h1 className="font-serif text-4xl tracking-tight">{t('ut.title')}</h1>
+      <h1 className="font-serif text-3xl tracking-tight">{t('ut.title')}</h1>
       <Alert><AlertDescription>{t('ut.notice')}</AlertDescription></Alert>
       {group.reviewDue && <Alert variant="destructive"><AlertDescription>{t('ut.reviewDue')}</AlertDescription></Alert>}
       {action.error && <Alert variant="destructive"><AlertDescription>{errorText(action.error)}</AlertDescription></Alert>}
