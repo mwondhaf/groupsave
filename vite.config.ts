@@ -1,27 +1,22 @@
 /// <reference types="vitest/config" />
+import { cloudflare } from '@cloudflare/vite-plugin'
+import { tanstackStart } from '@tanstack/react-start/plugin/vite'
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
-import { VitePWA } from 'vite-plugin-pwa'
 
 export default defineConfig({
-  plugins: [
-    react(),
-    // Precache the built app so it opens with no network (research R11).
-    VitePWA({
-      registerType: 'autoUpdate',
-      workbox: { globPatterns: ['**/*.{js,css,html,svg,png,ico,webmanifest}'] },
-      manifest: {
-        name: 'GroupSave',
-        short_name: 'GroupSave',
-        theme_color: '#1b3a5c',
-        background_color: '#ffffff',
-        display: 'standalone',
-        icons: [
-          { src: 'icon-192.png', sizes: '192x192', type: 'image/png' },
-          { src: 'icon-512.png', sizes: '512x512', type: 'image/png' },
-        ],
-      },
-    }),
-  ],
-  test: { environment: 'node' },
+  // Tests run the pure modules in Node; the Worker plugins are only for dev/build.
+  plugins: process.env.VITEST
+    ? []
+    : [
+        cloudflare({ viteEnvironment: { name: 'ssr' } }),
+        // SPA mode: one cached shell renders every page offline (research R11).
+        tanstackStart({ spa: { enabled: true } }),
+        react(),
+      ],
+  test: {
+    environment: 'node',
+    include: ['tests/**/*.test.ts'],
+    alias: { 'cloudflare:workers': new URL('./tests/d1-stub.ts', import.meta.url).pathname },
+  },
 })

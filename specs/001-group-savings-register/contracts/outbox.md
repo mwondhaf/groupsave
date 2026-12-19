@@ -27,14 +27,14 @@ confirm(id): Promise<void>    // POSSIBLE_DUPLICATE → set args.confirmDuplicat
 Rules:
 1. Storage: IndexedDB via `idb-keyval`; survives app close and phone restart.
 2. Order: FIFO per group; one item in flight per group; a REJECTED item does not block the next.
-3. Photo: `getReceiptUploadUrl` → multipart POST (`url` + `fields` + file) → call op with
-   `receiptKey`. Upload fails 3× → send without photo, keep a "photo not uploaded" note.
-4. Errors: network / 5xx / expired session → back to PENDING, `attempts++`, retry on next
+3. Photo: `PUT /api/receipts/{id}?groupId=` with the JPEG (409 = already uploaded → treat as
+   success) → call op with `receiptKey`. Upload fails 3× → send without photo, keep a "photo not uploaded" note.
+4. Errors: network / 5xx / `BUSY` → back to PENDING, `attempts++`, retry on next
    trigger. Business error code → REJECTED with `error`. Never deleted without success or
    dismiss. POSSIBLE_DUPLICATE is REJECTED with a "Save anyway" action (`confirm`).
 5. Triggers: app start, `online` event, page becomes visible, every 30 s while PENDING items
    exist and `navigator.onLine`.
-6. Session: before flushing, `fetchAuthSession()`; if sign-in is required, keep items and show
-   the sign-in screen; items resume after sign-in as the same `userId`.
+6. Session: a 401 / `UNAUTHENTICATED` while flushing stops the flush, keeps items and shows the
+   sign-in screen; items resume after sign-in as the same `userId` (research R12).
 7. UI: register rows from the outbox render with a "not yet synced" badge (or "rejected:
    <reason>") above synced entries; balances show "includes N unsynced" when relevant.

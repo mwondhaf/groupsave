@@ -4,40 +4,37 @@
   "version": "0.0.0",
   "type": "module",
   "scripts": {
-    "dev": "vite",
-    "build": "tsc -b && vite build",
+    "dev": "vite dev --host --port 5173",
+    "build": "vite build",
     "preview": "vite preview",
-    "test": "vitest run"
+    "deploy": "vite build && wrangler deploy",
+    "cf-typegen": "wrangler types",
+    "db:migrate": "wrangler d1 migrations apply groupsave --local",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@aws-amplify/ui-react": "^6.15.8",
     "@tanstack/query-async-storage-persister": "^5.108.9",
     "@tanstack/react-query": "^5.108.9",
     "@tanstack/react-query-persist-client": "^5.108.9",
     "@tanstack/react-router": "^1.171.0",
-    "aws-amplify": "^6.22.3",
+    "@tanstack/react-start": "^1.170.1",
+    "@ui-sdk/core": "0.1.0-beta.26",
+    "@ui-sdk/react": "0.1.0-beta.26",
+    "better-auth": "^1.7.31",
     "idb-keyval": "^6.3.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },
   "devDependencies": {
-    "@aws-amplify/backend": "^1.25.1",
-    "@aws-amplify/backend-cli": "^1.10.1",
-    "@aws-sdk/client-cognito-identity-provider": "^3.1194.0",
-    "@aws-sdk/client-s3": "^3.1194.0",
-    "@aws-sdk/s3-presigned-post": "^3.1194.0",
-    "@aws-sdk/s3-request-presigner": "^3.1194.0",
+    "@cloudflare/vite-plugin": "^1.72.3",
     "@types/node": "^26.6.12",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.1",
-    "aws-cdk-lib": "^2.279.0",
-    "constructs": "^10.8.1",
-    "esbuild": "^0.28.2",
-    "tsx": "^4.23.16",
     "typescript": "~5.9",
     "vite": "^8.4.3",
-    "vite-plugin-pwa": "^2.0.0",
-    "vitest": "^5.1.2"
+    "vitest": "^5.1.2",
+    "wrangler": "^4.176.0"
   }
 }

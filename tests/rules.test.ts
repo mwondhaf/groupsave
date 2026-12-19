@@ -5,7 +5,7 @@ import {
   investedThisCycle, lateMembers, live, nextRecipient, normaliseTxnId, owes, ownPaidThisCycle,
   paidThisCycle, payoutAllowed, possibleCashDuplicate, pot, refundDue, roleChangeError, RuleError,
   txnRequired, utBookValue, utValue, welfare, type Entry, type Member,
-} from '../amplify/functions/record-entry/rules'
+} from '../src/server/rules'
 
 let n = 0
 const e = (p: Partial<Entry> & Pick<Entry, 'type' | 'amount'>): Entry => ({

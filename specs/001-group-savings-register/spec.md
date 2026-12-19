@@ -19,7 +19,7 @@ fund + unit trusts, phased over Foundation / Safety Net / Controlled Growth) int
 - Q: How do members sign in in v1? → A: Email one-time code only; phone/SMS codes deferred to a later release.
 - Q: Are partial contributions allowed? → A: Yes. Any amount can be recorded; a member is paid for the cycle once their contributions for that cycle sum to the contribution amount; a short total at the deadline is late and fined.
 - Q: Must the treasurer be able to record payments with no internet connection? → A: Yes. Entries and photos queue on the phone, are marked "not yet synced", and send automatically when the connection returns; all checks run on sync.
-- Q: How should v1 handle Uganda's Data Protection and Privacy Act (data stored on AWS outside Uganda)? → A: Deferred. No consent screen or data-rights features in v1; must be resolved before the app is used by groups beyond a pilot.
+- Q: How should v1 handle Uganda's Data Protection and Privacy Act (data stored by the cloud provider outside Uganda — AWS at the time, Cloudflare since constitution v2.0.0)? → A: Deferred. No consent screen or data-rights features in v1; must be resolved before the app is used by groups beyond a pilot.
 - Q: How long does a vote stay open, and what if not everyone votes? → A: It passes as soon as yes votes exceed half of eligible members, fails as soon as that becomes impossible, and otherwise closes as failed after 7 days; not voting counts as no.
 - Q: How is the late fine applied? → A: Automatically: at the deadline the system records one fine per late member per cycle; it can be waived only by a reversal with a reason.
 - Q: How many treasurers can a group have? → A: Up to 2 (a main treasurer and an assistant); both can record; neither can be a signatory.
@@ -218,7 +218,7 @@ confirm 20% goes to the unit-trust line and 80% to the pot.
 - **FR-015**: The system MUST NOT offer internal loans.
 - **Out of scope for v1 (deferred)**: data-protection consent, data export/deletion on request,
   and PDPO registration. Release gate: v1 may only be used by pilot groups whose members have
-  agreed off-app to their data being stored on AWS outside Uganda; these items MUST be specified
+  agreed off-app to their data being stored on Cloudflare outside Uganda; these items MUST be specified
   and built before wider launch.
 - **FR-016**: Exiting a member MUST be settled by payout position: already paid out → status
   EXITING, contributions still due until rotation end; not yet paid out → slot removed,

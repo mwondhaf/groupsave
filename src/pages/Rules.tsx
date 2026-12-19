@@ -1,8 +1,11 @@
 // Constitution, members and roles, invites, and the payout-order draw (T031).
+import { Button } from '@ui-sdk/react/button'
+import { Checkbox, CheckboxIndicator } from '@ui-sdk/react/checkbox'
+import { Input } from '@ui-sdk/react/input'
 import { useState, type FormEvent } from 'react'
 import { Link } from '@tanstack/react-router'
 import { errorText, useCall, useRegister } from '../api'
-import { isYearOld } from '../../amplify/functions/record-entry/rules'
+import { isYearOld } from '../server/rules'
 import GroupNav from './GroupNav'
 import { formatUGX, t } from '../i18n'
 
@@ -27,7 +30,7 @@ export default function Rules({ groupId, userId }: { groupId: string; userId: st
       { name: 'inviteMember', args: { groupId, role: String(f.get('role')), email: email || undefined } },
       {
         onSuccess: (r) => {
-          setLink(`${location.origin}${location.pathname}${r.link}`)
+          setLink(`${location.origin}${r.link}`)
           setCopied(false)
         },
       },
@@ -81,12 +84,13 @@ export default function Rules({ groupId, userId }: { groupId: string; userId: st
       {/* FR-012 phase 3: a member may have their own payout invested instead of paid out. */}
       {me && me.status !== 'EXITED' && isYearOld(group.startedAt, new Date()) && (
         <label className="row">
-          <input
-            type="checkbox"
+          <Checkbox
             checked={!!me.investPayout}
             disabled={action.isPending || !navigator.onLine}
-            onChange={(e) => action.mutate({ name: 'setInvestPayout', args: { groupId, investPayout: e.target.checked } })}
-          />
+            onCheckedChange={(checked) => action.mutate({ name: 'setInvestPayout', args: { groupId, investPayout: checked === true } })}
+          >
+            <CheckboxIndicator>✓</CheckboxIndicator>
+          </Checkbox>
           {t('rules.investPayout')}
         </label>
       )}
@@ -94,25 +98,28 @@ export default function Rules({ groupId, userId }: { groupId: string; userId: st
       {treasurer && (
         <>
           {!started && (
-            <button disabled={action.isPending} onClick={() => action.mutate({ name: 'drawPayoutOrder', args: { groupId } })}>{t('rules.draw')}</button>
+            <Button disabled={action.isPending} onClick={() => action.mutate({ name: 'drawPayoutOrder', args: { groupId } })}>{t('rules.draw')}</Button>
           )}
           <form onSubmit={invite} className="form">
             <h2>{t('rules.invite')}</h2>
-            <label>{t('rules.inviteEmail')}<input name="email" type="email" /></label>
+            <label>{t('rules.inviteEmail')}<Input name="email" type="email" /></label>
             <label>
               {t('rules.makeRole')}
               <select name="role" defaultValue="MEMBER">
                 {['MEMBER', 'TREASURER', 'SIGNATORY'].map((r) => <option key={r} value={r}>{t(`role.${r}`)}</option>)}
               </select>
             </label>
-            <button type="submit" disabled={action.isPending}>{t('rules.invite')}</button>
+            <Button type="submit" disabled={action.isPending}>{t('rules.invite')}</Button>
           </form>
           {link && (
             <p>
               {t('rules.inviteLink')} <code className="break">{link}</code>{' '}
-              <button className="secondary" onClick={() => navigator.clipboard.writeText(link).then(() => setCopied(true))}>
-                {copied ? t('rules.copied') : t('rules.copy')}
-              </button>
+              {/* The clipboard API needs https or localhost; on plain http the link can still be selected. */}
+              {navigator.clipboard && (
+                <Button className="secondary" onClick={() => navigator.clipboard.writeText(link).then(() => setCopied(true))}>
+                  {copied ? t('rules.copied') : t('rules.copy')}
+                </Button>
+              )}
             </p>
           )}
         </>

@@ -1,8 +1,10 @@
 // Welfare fund (T039, FR-008): balance, money in and out, covers being repaid, and recording
 // payouts/covers that a vote approved.
+import { Button } from '@ui-sdk/react/button'
+import { Input } from '@ui-sdk/react/input'
 import { useState, type FormEvent } from 'react'
 import { queueWrite, useRegister, type Proposal } from '../api'
-import { live, METHODS, proposalUsed, txnRequired, welfare } from '../../amplify/functions/record-entry/rules'
+import { live, METHODS, proposalUsed, txnRequired, welfare } from '../server/rules'
 import { formatDate, formatUGX, t } from '../i18n'
 import GroupNav from './GroupNav'
 import { describe, payloadOf } from './Votes'
@@ -60,9 +62,9 @@ export default function Welfare({ groupId, userId }: { groupId: string; userId: 
               <li key={p.id}>
                 <span>{describe(p, name)}</span>
                 {treasurer && recording !== p.id && (
-                  <button onClick={() => setRecording(p.id)}>
+                  <Button onClick={() => setRecording(p.id)}>
                     {t('welfare.record', { kind: t(`type.${p.kind}`), amount: formatUGX(Number(payloadOf(p).amount)) })}
-                  </button>
+                  </Button>
                 )}
                 {recording === p.id && <RecordForm p={p} onSubmit={(e) => record(e, p)} onCancel={() => setRecording(undefined)} />}
               </li>
@@ -104,7 +106,7 @@ function RecordForm({ p, onSubmit, onCancel }: { p: Proposal; onSubmit: (e: Form
   const max = Number(payloadOf(p).amount)
   return (
     <form className="form" onSubmit={onSubmit}>
-      <label>{t('field.amount')}<input name="amount" type="number" min={1} max={max} step={1} defaultValue={max} required /></label>
+      <label>{t('field.amount')}<Input name="amount" type="number" min={1} max={max} step={1} defaultValue={String(max)} required /></label>
       {p.kind === 'WELFARE_OUT' && (
         <>
           <label>
@@ -113,12 +115,12 @@ function RecordForm({ p, onSubmit, onCancel }: { p: Proposal; onSubmit: (e: Form
               {METHODS.map((m) => <option key={m} value={m}>{t(`method.${m}`)}</option>)}
             </select>
           </label>
-          {method !== 'CASH' && <label>{t('pay.txn')}<input name="txn" required={txnRequired(method)} maxLength={40} /></label>}
+          {method !== 'CASH' && <label>{t('pay.txn')}<Input name="txn" required={txnRequired(method)} maxLength={40} /></label>}
         </>
       )}
       <div className="row">
-        <button type="submit">{t('form.save')}</button>
-        <button type="button" className="secondary" onClick={onCancel}>{t('form.cancel')}</button>
+        <Button type="submit">{t('form.save')}</Button>
+        <Button type="button" className="secondary" onClick={onCancel}>{t('form.cancel')}</Button>
       </div>
     </form>
   )

@@ -1,7 +1,9 @@
 // My groups, email invites waiting for me, and the create-group form (T029).
+import { Button } from '@ui-sdk/react/button'
+import { Input } from '@ui-sdk/react/input'
+import { Textarea } from '@ui-sdk/react/textarea'
 import { useState, type FormEvent } from 'react'
 import { Link, useNavigate } from '@tanstack/react-router'
-import { fetchAuthSession } from 'aws-amplify/auth'
 import { errorText, useCall, useMyGroups } from '../api'
 import { t } from '../i18n'
 
@@ -32,7 +34,6 @@ export default function Groups({ userId }: { userId: string }) {
       },
       {
         onSuccess: async ({ groupId }) => {
-          await fetchAuthSession({ forceRefresh: true }) // the new group is only in a fresh token
           await navigate({ to: '/g/$groupId/rules', params: { groupId } })
         },
       },
@@ -71,28 +72,28 @@ export default function Groups({ userId }: { userId: string }) {
       )}
 
       {!creating ? (
-        <button onClick={() => setCreating(true)}>{t('groups.create')}</button>
+        <Button onClick={() => setCreating(true)}>{t('groups.create')}</Button>
       ) : (
         <form onSubmit={submit} className="form">
           <h2>{t('groups.create')}</h2>
           <p className="hint">{t('groups.size')}</p>
-          <label>{t('form.groupName')}<input name="name" required maxLength={80} /></label>
-          <label>{t('form.yourName')}<input name="displayName" required maxLength={60} /></label>
-          <label>{t('form.contribution')}<input name="contributionAmount" type="number" min={1} step={1} required inputMode="numeric" /></label>
+          <label>{t('form.groupName')}<Input name="name" required maxLength={80} /></label>
+          <label>{t('form.yourName')}<Input name="displayName" required maxLength={60} /></label>
+          <label>{t('form.contribution')}<Input name="contributionAmount" type="number" min={1} step={1} required inputMode="numeric" /></label>
           <label>
             {t('form.frequency')}
             <select name="frequency" defaultValue="MONTHLY">
               {['WEEKLY', 'FORTNIGHTLY', 'MONTHLY'].map((f) => <option key={f} value={f}>{t(`freq.${f}`)}</option>)}
             </select>
           </label>
-          <label>{t('form.deadlineDays')}<input name="deadlineDayOffset" type="number" min={0} max={27} defaultValue={7} required /></label>
-          <label>{t('form.lateFine')}<input name="lateFine" type="number" min={0} step={1} defaultValue={0} required inputMode="numeric" /></label>
-          <label>{t('form.levy')}<input name="welfareLevy" type="number" min={0} step={1} defaultValue={0} required inputMode="numeric" /></label>
-          <label>{t('form.signatories')}<input name="signatoriesRequired" type="number" min={2} max={3} defaultValue={2} required /></label>
-          <label>{t('form.exitRules')}<textarea name="exitRules" rows={3} /></label>
+          <label>{t('form.deadlineDays')}<Input name="deadlineDayOffset" type="number" min={0} max={27} defaultValue="7" required /></label>
+          <label>{t('form.lateFine')}<Input name="lateFine" type="number" min={0} step={1} defaultValue="0" required inputMode="numeric" /></label>
+          <label>{t('form.levy')}<Input name="welfareLevy" type="number" min={0} step={1} defaultValue="0" required inputMode="numeric" /></label>
+          <label>{t('form.signatories')}<Input name="signatoriesRequired" type="number" min={2} max={3} defaultValue="2" required /></label>
+          <label>{t('form.exitRules')}<Textarea name="exitRules" rows={3} /></label>
           <div className="row">
-            <button type="submit" disabled={create.isPending}>{t('form.save')}</button>
-            <button type="button" className="secondary" onClick={() => setCreating(false)}>{t('form.cancel')}</button>
+            <Button type="submit" disabled={create.isPending}>{t('form.save')}</Button>
+            <Button type="button" className="secondary" onClick={() => setCreating(false)}>{t('form.cancel')}</Button>
           </div>
         </form>
       )}

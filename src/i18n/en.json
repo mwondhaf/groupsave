@@ -5,15 +5,23 @@
   "app.language": "Language",
   "app.loading": "Loading…",
   "app.back": "Back",
-  "app.signInHint": "First time here? Choose Create Account. A sign-in code is only sent to emails that already have an account.",
-
+  "auth.title": "Sign in with your email",
+  "auth.email": "Email",
+  "auth.sendCode": "Send code",
+  "auth.codeSent": "We sent a 6-digit code to {email}. It works for 5 minutes.",
+  "auth.code": "Code",
+  "auth.signIn": "Sign in",
+  "auth.otherEmail": "Use another email",
+  "auth.failed": "That code did not work. Check it or send a new one.",
+  "auth.offline": "You are offline. Connect to sign in.",
+  "error.UNAUTHENTICATED": "Please sign in again.",
+  "error.BUSY": "Someone else is saving to this group. Please try again.",
   "groups.title": "My groups",
   "groups.none": "You are not in a group yet. Ask a treasurer for an invite link, or create a group.",
   "groups.create": "Create a group",
   "groups.invites": "Invitations for you",
   "groups.accept": "Join",
   "groups.size": "A group has 2–30 members.",
-
   "form.groupName": "Group name",
   "form.yourName": "Your name (shown to members)",
   "form.contribution": "Contribution (UGX)",
@@ -25,14 +33,13 @@
   "form.exitRules": "Exit rules",
   "form.save": "Save",
   "form.cancel": "Cancel",
+  "form.yes": "Yes",
   "freq.WEEKLY": "Weekly",
   "freq.FORTNIGHTLY": "Every two weeks",
   "freq.MONTHLY": "Monthly",
-
   "join.title": "Join a savings group",
   "join.button": "Join group",
   "join.done": "You have joined. Opening the group…",
-
   "rules.title": "Group rules",
   "rules.version": "Version {v}",
   "rules.members": "Members",
@@ -45,10 +52,8 @@
   "rules.copy": "Copy",
   "rules.copied": "Copied",
   "rules.makeRole": "Set role",
-
   "rules.investPayout": "Invest my payout in the unit trust instead of taking the pot",
   "rules.propose": "Propose a rule change",
-
   "role.MEMBER": "Member",
   "role.TREASURER": "Treasurer",
   "role.SIGNATORY": "Signatory",
@@ -56,7 +61,6 @@
   "status.EXITING": "Leaving (still pays this rotation)",
   "status.EXITED": "Left",
   "status.WAITING": "Joins next rotation",
-
   "reg.title": "Register",
   "reg.cycle": "Cycle {n} · receives: {name} · deadline {deadline}",
   "reg.noCycle": "The payout order has not been drawn yet.",
@@ -90,13 +94,11 @@
   "reg.levyOwed": "levy {amount}",
   "reg.finesOwed": "fines {amount}",
   "reg.coverOwed": "welfare cover {amount}",
-
   "reg.invested": "invested {amount}",
   "nav.register": "Register",
   "nav.welfare": "Welfare",
   "nav.votes": "Votes",
   "nav.unitTrust": "Unit trust",
-
   "votes.title": "Votes",
   "votes.open": "Open votes",
   "votes.history": "Past votes",
@@ -127,14 +129,12 @@
   "field.role": "New role",
   "field.investedPercent": "Share of each contribution to invest (%)",
   "field.ruleHint": "Fill only the rules you want to change; they apply from the next cycle.",
-
   "welfare.title": "Welfare fund",
   "welfare.balance": "Balance",
   "welfare.coversOwed": "Covers being repaid",
   "welfare.approved": "Approved by vote — not yet recorded",
   "welfare.record": "Record {kind} of {amount}",
   "welfare.history": "Money in and out",
-
   "ut.title": "Unit trust",
   "ut.notice": "Returns are not guaranteed. This app only records what the group does; it is not financial advice.",
   "ut.locked": "Unit-trust tracking is locked: {reason}",
@@ -161,7 +161,6 @@
   "source.WELFARE": "from welfare",
   "source.CONTRIBUTION": "from contributions",
   "source.PAYOUT": "invested payout",
-
   "pay.member": "Member",
   "pay.amount": "Amount (UGX)",
   "pay.method": "Paid by",
@@ -171,7 +170,6 @@
   "method.MTN_MOMO": "MTN Mobile Money",
   "method.AIRTEL_MONEY": "Airtel Money",
   "method.BANK": "Bank",
-
   "type.CONTRIBUTION": "Contribution",
   "type.LEVY": "Welfare levy",
   "type.FINE": "Late fine (owed)",
@@ -185,7 +183,6 @@
   "type.UT_WITHDRAWAL": "Unit-trust withdrawal",
   "type.UT_VALUATION": "Unit-trust value",
   "type.REVERSAL": "Reversal",
-
   "share.header": "{group} — cycle {n}",
   "share.recipient": "Receives: {name} · deadline {deadline}",
   "share.paid": "✅ {name}",
@@ -193,7 +190,6 @@
   "share.cover": "💛 {name} is repaying a welfare cover of {amount}",
   "share.pot": "Pot: {amount}",
   "share.welfare": "Welfare fund: {amount}",
-
   "csv.date": "Recorded",
   "csv.synced": "Synced",
   "csv.type": "Type",
@@ -204,7 +200,6 @@
   "csv.txn": "Transaction ID",
   "csv.payment": "Payment",
   "csv.reason": "Reason",
-
   "error.VALIDATION": "Please check the details: {detail}",
   "error.FORBIDDEN": "You are not allowed to do this.",
   "error.NOT_FOUND": "Not found.",

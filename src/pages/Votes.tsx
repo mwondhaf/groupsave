@@ -1,7 +1,10 @@
 // Votes (T039, FR-004a): open proposals with tally and countdown, voting, new proposals, history.
+import { Button } from '@ui-sdk/react/button'
+import { Input } from '@ui-sdk/react/input'
+import { Textarea } from '@ui-sdk/react/textarea'
 import { useState, type FormEvent } from 'react'
 import { errorText, useCall, useRegister, type Membership, type Proposal, type Register } from '../api'
-import { isYearOld, PROPOSAL_KINDS, RULE_FIELDS, votesNeeded, type ProposalKind } from '../../amplify/functions/record-entry/rules'
+import { isYearOld, PROPOSAL_KINDS, RULE_FIELDS, votesNeeded, type ProposalKind } from '../server/rules'
 import { formatDate, formatUGX, t } from '../i18n'
 import GroupNav from './GroupNav'
 
@@ -60,8 +63,8 @@ export default function Votes({ groupId, userId }: { groupId: string; userId: st
               ) : (
                 <div className="row">
                   {/* Votes are online-only: the result has to be immediate (research R14). */}
-                  <button disabled={action.isPending || !navigator.onLine} onClick={() => action.mutate({ name: 'vote', args: { proposalId: p.id, yes: true } })}>{t('votes.yes')}</button>
-                  <button className="secondary" disabled={action.isPending || !navigator.onLine} onClick={() => action.mutate({ name: 'vote', args: { proposalId: p.id, yes: false } })}>{t('votes.no')}</button>
+                  <Button disabled={action.isPending || !navigator.onLine} onClick={() => action.mutate({ name: 'vote', args: { proposalId: p.id, yes: true } })}>{t('votes.yes')}</Button>
+                  <Button className="secondary" disabled={action.isPending || !navigator.onLine} onClick={() => action.mutate({ name: 'vote', args: { proposalId: p.id, yes: false } })}>{t('votes.no')}</Button>
                   {!navigator.onLine && <small className="hint">{t('votes.offline')}</small>}
                 </div>
               )}
@@ -140,9 +143,9 @@ function NewProposal({ reg, onSubmit, busy }: { reg: Register; onSubmit: (kind: 
       </label>
       {kind === 'INVESTED_PERCENT' && !yearOld && <p className="hint">{t('kind.investedLocked')}</p>}
       {(kind === 'WELFARE_OUT' || kind === 'WELFARE_COVER') && (
-        <label>{t('field.amount')}<input name="amount" type="number" min={1} step={1} required inputMode="numeric" /></label>
+        <label>{t('field.amount')}<Input name="amount" type="number" min={1} step={1} required inputMode="numeric" /></label>
       )}
-      {kind === 'WELFARE_OUT' && (<>{member(true)}<label>{t('field.reason')}<input name="reason" required maxLength={200} /></label></>)}
+      {kind === 'WELFARE_OUT' && (<>{member(true)}<label>{t('field.reason')}<Input name="reason" required maxLength={200} /></label></>)}
       {kind === 'WELFARE_COVER' && member()}
       {kind === 'ROLE_CHANGE' && (
         <>
@@ -154,24 +157,24 @@ function NewProposal({ reg, onSubmit, busy }: { reg: Register; onSubmit: (kind: 
         </>
       )}
       {kind === 'INVESTED_PERCENT' && (
-        <label>{t('field.investedPercent')}<input name="investedPercent" type="number" min={0} max={100} step={1} required defaultValue={20} /></label>
+        <label>{t('field.investedPercent')}<Input name="investedPercent" type="number" min={0} max={100} step={1} required defaultValue="20" /></label>
       )}
       {kind === 'RULE_CHANGE' && (
         <>
           <p className="hint">{t('field.ruleHint')}</p>
-          <label>{t('form.contribution')}<input name="contributionAmount" type="number" min={1} step={1} placeholder={String(reg.constitution.contributionAmount)} /></label>
+          <label>{t('form.contribution')}<Input name="contributionAmount" type="number" min={1} step={1} placeholder={String(reg.constitution.contributionAmount)} /></label>
           <label>
             {t('form.frequency')}
             <select name="frequency" defaultValue=""><option value="">—</option>{['WEEKLY', 'FORTNIGHTLY', 'MONTHLY'].map((f) => <option key={f} value={f}>{t(`freq.${f}`)}</option>)}</select>
           </label>
-          <label>{t('form.deadlineDays')}<input name="deadlineDayOffset" type="number" min={0} max={30} placeholder={String(reg.constitution.deadlineDayOffset)} /></label>
-          <label>{t('form.lateFine')}<input name="lateFine" type="number" min={0} step={1} placeholder={String(reg.constitution.lateFine)} /></label>
-          <label>{t('form.levy')}<input name="welfareLevy" type="number" min={0} step={1} placeholder={String(reg.constitution.welfareLevy)} /></label>
-          <label>{t('form.signatories')}<input name="signatoriesRequired" type="number" min={2} max={3} placeholder={String(reg.constitution.signatoriesRequired)} /></label>
-          <label>{t('form.exitRules')}<textarea name="exitRules" rows={2} placeholder={reg.constitution.exitRules ?? ''} /></label>
+          <label>{t('form.deadlineDays')}<Input name="deadlineDayOffset" type="number" min={0} max={30} placeholder={String(reg.constitution.deadlineDayOffset)} /></label>
+          <label>{t('form.lateFine')}<Input name="lateFine" type="number" min={0} step={1} placeholder={String(reg.constitution.lateFine)} /></label>
+          <label>{t('form.levy')}<Input name="welfareLevy" type="number" min={0} step={1} placeholder={String(reg.constitution.welfareLevy)} /></label>
+          <label>{t('form.signatories')}<Input name="signatoriesRequired" type="number" min={2} max={3} placeholder={String(reg.constitution.signatoriesRequired)} /></label>
+          <label>{t('form.exitRules')}<Textarea name="exitRules" rows={2} placeholder={reg.constitution.exitRules ?? ''} /></label>
         </>
       )}
-      <button type="submit" disabled={busy || !navigator.onLine}>{t('votes.submit')}</button>
+      <Button type="submit" disabled={busy || !navigator.onLine}>{t('votes.submit')}</Button>
     </form>
   )
 }

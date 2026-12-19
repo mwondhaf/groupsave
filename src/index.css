@@ -1,3 +1,8 @@
+/* ui-sdk: layer.css first (declares its layer, SSR-safe rules), then its default look in that
+   layer, so every unlayered rule below wins. Its --ui-* tokens are mapped to ours further down. */
+@import "@ui-sdk/core/layer.css";
+@import "@ui-sdk/core/web.css" layer(ui-sdk);
+
 :root {
   --text: #1d1b20;
   --muted: #625b6b;
@@ -11,11 +16,27 @@
   color: var(--text);
   background: var(--bg);
 }
+/* ui-sdk components (dialogs, OTP boxes, checkbox) in the app's colours and sizes. */
+:root {
+  --ui-background: var(--bg);
+  --ui-foreground: var(--text);
+  --ui-muted: var(--card);
+  --ui-muted-foreground: var(--muted);
+  --ui-border: var(--border);
+  --ui-input: var(--border);
+  --ui-primary: var(--accent);
+  --ui-primary-foreground: #fff;
+  --ui-destructive: var(--late);
+  --ui-ring: var(--accent);
+  --ui-radius: 8px;
+  --ui-font-size: 1rem;
+  --ui-font-sans: inherit;
+}
 @media (prefers-color-scheme: dark) {
   :root { --text: #ecebee; --muted: #a9a3b0; --bg: #151417; --card: #222025; --border: #38353c; --accent: #4cc38a; --late: #f2b8b5; }
 }
 body { margin: 0; }
-#root { max-width: 720px; margin: 0 auto; padding: 0 16px 48px; }
+.app { max-width: 720px; margin: 0 auto; padding: 0 16px 48px; }
 header { padding: 12px 0; border-bottom: 1px solid var(--border); margin-bottom: 8px; }
 h1 { font-size: 1.5rem; margin: 12px 0 4px; }
 h2 { font-size: 1.15rem; margin: 24px 0 8px; }
@@ -46,6 +67,14 @@ select, input, textarea { min-height: 44px; padding: 6px 10px; border: 1px solid
 
 .form { display: grid; gap: 12px; margin: 12px 0; padding: 12px; background: var(--card); border-radius: 12px; }
 .form label { display: grid; gap: 4px; }
+.form label.row { display: flex; }
+.otp [data-slot="otp-input-group"] { display: flex; gap: 8px; }
+.otp [data-slot="otp-input-slot"] { width: 44px; height: 52px; font-size: 1.4rem; }
+[data-slot="checkbox"] {
+  width: 26px; height: 26px; min-height: 0; padding: 0; flex: none; justify-content: center;
+  background: var(--bg); color: #fff; border: 2px solid var(--muted); border-radius: 6px;
+}
+[data-slot="checkbox"][data-checked] { background: var(--accent); border-color: var(--accent); }
 
 .list { list-style: none; padding: 0; margin: 8px 0; display: grid; gap: 8px; }
 .list > li { padding: 10px 12px; background: var(--card); border-radius: 10px; display: grid; gap: 6px; }

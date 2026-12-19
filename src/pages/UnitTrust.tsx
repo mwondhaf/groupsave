@@ -1,8 +1,10 @@
 // Unit trust (T044, FR-009–FR-011): locked state, deposits, statement values, growth, notice,
 // withdrawal requests with signatory approvals, review-due banner.
+import { Button } from '@ui-sdk/react/button'
+import { Input } from '@ui-sdk/react/input'
 import { useState, type FormEvent } from 'react'
 import { errorText, queueWrite, receiptUrl, useCall, useRegister } from '../api'
-import { approvalsCount, live, METHODS, txnRequired, utBookValue, utLockReason, utValue, welfare } from '../../amplify/functions/record-entry/rules'
+import { approvalsCount, live, METHODS, txnRequired, utBookValue, utLockReason, utValue, welfare } from '../server/rules'
 import { formatDate, formatUGX, t } from '../i18n'
 import { resizeImage } from '../lib/resizeImage'
 import GroupNav from './GroupNav'
@@ -59,24 +61,24 @@ export default function UnitTrust({ groupId, userId }: { groupId: string; userId
 
           {me?.role === 'TREASURER' && (
             <div className="row noprint">
-              <button onClick={() => setForm('deposit')}>{t('ut.deposit')}</button>
-              <button className="secondary" onClick={() => setForm('valuation')}>{t('ut.valuation')}</button>
-              <button className="secondary" disabled={!navigator.onLine} onClick={() => setForm('request')}>{t('ut.request')}</button>
+              <Button onClick={() => setForm('deposit')}>{t('ut.deposit')}</Button>
+              <Button className="secondary" onClick={() => setForm('valuation')}>{t('ut.valuation')}</Button>
+              <Button className="secondary" disabled={!navigator.onLine} onClick={() => setForm('request')}>{t('ut.request')}</Button>
             </div>
           )}
           {form && (
             <form className="form" onSubmit={submit}>
               <label>
                 {t('field.amount')}
-                <input name="amount" type="number" min={form === 'valuation' ? 0 : 1} step={1} required inputMode="numeric"
+                <Input name="amount" type="number" min={form === 'valuation' ? 0 : 1} step={1} required inputMode="numeric"
                   max={form === 'deposit' ? welfare(entries) : undefined}
-                  defaultValue={form.startsWith('execute:') ? withdrawals.find((w) => w.id === form.slice(8))?.amount : undefined} />
+                  defaultValue={form.startsWith('execute:') ? withdrawals.find((w) => w.id === form.slice(8))?.amount.toString() : undefined} />
               </label>
-              {form === 'request' && <label>{t('field.reason')}<input name="reason" required maxLength={200} /></label>}
+              {form === 'request' && <label>{t('field.reason')}<Input name="reason" required maxLength={200} /></label>}
               {(form === 'deposit' || form.startsWith('execute:')) && <MoneyFields />}
               <div className="row">
-                <button type="submit">{t('form.save')}</button>
-                <button type="button" className="secondary" onClick={() => setForm(undefined)}>{t('form.cancel')}</button>
+                <Button type="submit">{t('form.save')}</Button>
+                <Button type="button" className="secondary" onClick={() => setForm(undefined)}>{t('form.cancel')}</Button>
               </div>
             </form>
           )}
@@ -99,10 +101,10 @@ export default function UnitTrust({ groupId, userId }: { groupId: string; userId
                   <small className="hint">{t('ut.approvals', { n: approvalsCount(mine), required: c.signatoriesRequired })}</small>
                   <div className="row noprint">
                     {me?.role === 'SIGNATORY' && w.status !== 'EXECUTED' && (approvedByMe ? <em>{t('ut.approved')}</em> : (
-                      <button disabled={action.isPending || !navigator.onLine} onClick={() => action.mutate({ name: 'approveWithdrawal', args: { requestId: w.id } })}>{t('ut.approve')}</button>
+                      <Button disabled={action.isPending || !navigator.onLine} onClick={() => action.mutate({ name: 'approveWithdrawal', args: { requestId: w.id } })}>{t('ut.approve')}</Button>
                     ))}
                     {me?.role === 'TREASURER' && w.status === 'APPROVED' && (
-                      <button onClick={() => setForm(`execute:${w.id}`)}>{t('ut.execute')}</button>
+                      <Button onClick={() => setForm(`execute:${w.id}`)}>{t('ut.execute')}</Button>
                     )}
                   </div>
                 </li>
@@ -124,7 +126,7 @@ export default function UnitTrust({ groupId, userId }: { groupId: string; userId
                 </div>
                 <small className="hint">{formatDate(e.recordedAt)}{e.reason ? ` · ${e.reason}` : ''}</small>
                 {e.receiptKey && (
-                  <button className="link" onClick={() => receiptUrl(groupId, e.receiptKey!).then((u) => window.open(u, '_blank', 'noopener'))}>{t('reg.receipt')}</button>
+                  <Button className="link" onClick={() => receiptUrl(groupId, e.receiptKey!).then((u) => window.open(u, '_blank', 'noopener'))}>{t('reg.receipt')}</Button>
                 )}
               </li>
             ))}
@@ -145,7 +147,7 @@ function MoneyFields() {
           {METHODS.map((m) => <option key={m} value={m}>{t(`method.${m}`)}</option>)}
         </select>
       </label>
-      {method !== 'CASH' && <label>{t('pay.txn')}<input name="txn" required={txnRequired(method)} maxLength={40} /></label>}
+      {method !== 'CASH' && <label>{t('pay.txn')}<Input name="txn" required={txnRequired(method)} maxLength={40} /></label>}
       <label>{t('pay.photo')}<input name="photo" type="file" accept="image/*" capture="environment" /></label>
     </>
   )

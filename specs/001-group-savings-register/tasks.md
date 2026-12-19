@@ -1,183 +1,116 @@
----
-description: "Tasks for Group Savings Register (Amplify Gen 2, React, offline-capable, English + Luganda)"
----
+# Tasks: Group Savings Register (Cloudflare re-plan)
 
-# Tasks: Group Savings Register
+**Input**: Design documents from `/specs/001-group-savings-register/` (plan.md, research.md,
+data-model.md, contracts/server-functions.md, contracts/outbox.md, quickstart.md)
 
-**Input**: Design documents from `/specs/001-group-savings-register/`
+**Context**: Migration from the AWS Amplify build (constitution v2.0.0). The previous tasks.md
+(Amplify, T001–T051) is in git history. Reused as-is unless a task says otherwise:
+`amplify/functions/record-entry/rules.ts` + `tests/rules.test.ts` (51 tests), `src/offline/outbox.ts`
++ `tests/outbox.test.ts`, `src/i18n/*`, `src/lib/share.ts`, `src/lib/resizeImage.ts`, and the page
+components in `src/pages/*` (they call `useRegister` / `useMyGroups` / `useCall` / `queueWrite` from
+`src/api.ts`; keep those signatures so pages barely change). The old Lambda
+`amplify/functions/record-entry/handler.ts` is the reference implementation for every server
+function below: port its logic to SQL, keep its error codes.
 
-**Prerequisites**: plan.md, spec.md, research.md, data-model.md, contracts/graphql.md, contracts/outbox.md, quickstart.md
+**Tests**: rules/outbox/share/i18n tests already exist and must stay green. New tests only where
+the plan asks: D1 constraint behaviour (`tests/db.test.ts`).
 
-**Tests**: Required by the constitution for ledger/balance logic (`tests/rules.test.ts`). The plan
-also lists small tests for the offline outbox, WhatsApp summary and Luganda key coverage. No
-other test suites.
+**Format**: `[ID] [P?] [Story] Description` — [P] = different files, no dependency on unfinished tasks.
 
-**Luganda**: translations are supplied later by the product owner. Until then `lg.json` is empty
-and every Luganda screen falls back to English. T050 and T051 are deferred.
+## Phase 1: Setup
 
-**Organization**: Grouped by user story (spec.md priorities P1–P4).
+- [X] T001 Add TanStack Start + Cloudflare to `package.json`: install `@tanstack/react-start`, `@cloudflare/vite-plugin`, `wrangler`, `better-auth`, dev `@cloudflare/vitest-pool-workers`; remove `aws-amplify`, `@aws-amplify/ui-react`, `@aws-amplify/backend`, `@aws-amplify/backend-cli`, `aws-cdk-lib`, `constructs`, `@aws-sdk/*`, `vite-plugin-pwa`; scripts `dev: vite dev`, `build: vite build`, `deploy: vite build && wrangler deploy`, `cf-typegen: wrangler types`, `db:migrate: wrangler d1 migrations apply groupsave --local`
+- [X] T002 Replace `vite.config.ts` with plugins `[cloudflare({ viteEnvironment: { name: 'ssr' } }), tanstackStart({ spa: { enabled: true } }), react()]` (research R11); remove the PWA plugin config
+- [X] T003 Create `wrangler.jsonc`: name `groupsave`, `main: "src/server.ts"`, `compatibility_date` today, `compatibility_flags: ["nodejs_compat"]`, `d1_databases: [{ binding: "DB", database_name: "groupsave", database_id: "<from wrangler d1 create>", migrations_dir: "migrations" }]`, `r2_buckets: [{ binding: "RECEIPTS", bucket_name: "groupsave-receipts" }]`, `triggers: { crons: ["*/15 * * * *"] }`, `vars: { EMAIL_FROM: "GroupSave <codes@<your-domain>>" }`, `observability: { enabled: true }`, `upload_source_maps: true`; run `npm run cf-typegen` → `worker-configuration.d.ts`
+- [X] T004 [P] Create `.dev.vars.example` (`BETTER_AUTH_SECRET=`, `PILOT_CREATORS=you@example.com`, `RESEND_API_KEY=` — empty locally means codes are logged) and add `.dev.vars`, `.wrangler/` to `.gitignore`; remove the Amplify block from `.gitignore`
+- [X] T005 [P] Move `amplify/functions/record-entry/rules.ts` to `src/server/rules.ts` (no code changes); update the import in `tests/rules.test.ts`; `npx vitest run tests/rules.test.ts` must still pass 51 tests
+- [X] T006 [P] Create `public/manifest.webmanifest` (name GroupSave, start_url `/`, display standalone, theme colour from `src/index.css`) and `public/sw.js` per research R11: install → cache `/`; fetch: navigation → network-first, fallback cached `/`; `/assets/*` → cache-first with runtime put; never cache `/_serverFn/*`, `/api/*`; activate → delete old caches named `groupsave-*`
 
-## Format: `[ID] [P?] [Story] Description`
+## Phase 2: Foundational (blocks all stories)
 
-- **[P]**: Can run in parallel (different files, no dependency on unfinished tasks)
-- **[Story]**: US1–US4 from spec.md
+- [X] T007 Generate Better Auth tables: write `src/server/auth.ts` with `betterAuth({ database: env.DB, secret: env.BETTER_AUTH_SECRET, session: { expiresIn: 30 days, updateAge: 1 day }, user: { additionalFields: { locale: { type: 'string', required: false } } }, plugins: [emailOTP({ sendVerificationOTP }), reactStartCookies()] })` where `sendVerificationOTP` POSTs to `https://api.resend.com/emails` (`Authorization: Bearer env.RESEND_API_KEY`, body `{ from: env.EMAIL_FROM, to: email, subject: 'Your GroupSave code', text }`) without awaiting (use `waitUntil` from `cloudflare:workers`); with no `RESEND_API_KEY` it `console.log`s the code; if the installed Better Auth version rejects a raw D1 binding, use the `kysely-d1` dialect instead (research R3); then run the Better Auth CLI to generate SQL and save it as `migrations/0001_auth.sql`
+- [X] T008 Write `migrations/0002_register.sql` from data-model.md: tables `savings_group` (incl. `write_seq INTEGER NOT NULL DEFAULT 0`, `review_due`, `last_review_at`, `rotations_completed`, `started_at`, `phase`, `constitution_version`), `constitution_version` PK (group_id, version), `membership` PK (group_id, user_id), `invite`, `cycle` PK (group_id, number), `ledger_entry` (all columns from data-model, `amount INTEGER NOT NULL CHECK (amount >= 0)`, PK id), `txn_ref` UNIQUE (group_id, payment_method, transaction_id), `group_write` PK (group_id, seq), `proposal` (payload TEXT JSON, eligible_user_ids TEXT JSON), `vote` PK (proposal_id, user_id), `withdrawal_request`, `approval` PK (request_id, signatory_user_id); indexes on every `group_id`, `ledger_entry(group_id, cycle_number)`, `invite(email)`; apply with `npm run db:migrate`
+- [X] T009 Create `src/server/db.ts`: `one<T>(sql, ...args)`, `all<T>(sql, ...args)` over `env.DB` (import `env` from `cloudflare:workers`), snake_case↔camelCase row mapping, and `guardedWrite(groupId, build: (seq) => D1PreparedStatement[])` that reads `write_seq`, prepends `INSERT INTO group_write(group_id, seq)` + `UPDATE savings_group SET write_seq`, runs `DB.batch`, and on a `UNIQUE`/`PRIMARY KEY` failure of `group_write` retries up to 3 times (re-running the caller's compute step) before throwing `{ code: 'BUSY' }` (research R4); helper `isConstraint(err, table)` for mapping other constraint errors
+- [X] T010 Create `src/server/session.ts`: `requireUser()` (Better Auth `getSession` from request headers via `getRequestHeaders()` → throw `{ code: 'UNAUTHENTICATED' }`), `requireMember(groupId, roles?)` (membership with status ACTIVE/EXITING/WAITING else `FORBIDDEN`, role check else `FORBIDDEN`), and `AppError` type `{ code }` thrown so the client receives the code
+- [X] T011 Create `src/server.ts` Worker entry: `import handler from '@tanstack/react-start/server-entry'`; `export default { fetch: handler.fetch, scheduled: (e, env, ctx) => ctx.waitUntil(runJobs(new Date(e.scheduledTime))) } satisfies ExportedHandler<Env>` with `runJobs` stubbed in `src/server/jobs.ts`
+- [X] T012 Create `src/routes/api.auth.$.ts`: server route passing GET and POST to `auth.handler(request)`
+- [X] T013 Create `src/router.tsx` (`createRouter({ routeTree, defaultSsr: false, context: { queryClient } })`) and `src/routes/__root.tsx`: HTML shell, registers `/sw.js`, `PersistQueryClientProvider` (reuse `queryClient`, `persister`, `persistOptions` from `src/api.ts`, bump `buster` to `'cf-v1'`), language switch and online dot (from `src/App.tsx`), and a sign-in gate: email form → `authClient.emailOtp.sendVerificationOtp({ email, type: 'sign-in' })` → code form → `authClient.signIn.emailOtp(...)`; after sign-in store `{ userId, email }` in localStorage (research R12); when offline with a cached user, render the app without the gate
+- [X] T014 Create `src/authClient.ts`: `createAuthClient({ plugins: [emailOTPClient()] })`; sign out = `authClient.signOut()` then `clearCache()` and clear the cached user
+- [X] T015 Rewrite the transport in `src/api.ts`: remove `generateClient`/`getCurrentUser`; `call(op, args)` invokes the matching server function from `src/server/actions.ts` and rethrows `{ code }` as `ApiError`; `currentUserId()` reads the cached user; `uploadPhoto(groupId, id, blob)` → `fetch('/api/receipts/' + id + '?groupId=' + groupId, { method: 'PUT', body: blob, headers: { 'Content-Type': 'image/jpeg' } })` (201 or 409 → return key `receipts/{groupId}/{id}.jpg`); `receiptUrl(groupId, key)` → `/api/receipts/{id}?groupId=`; `loadRegister(groupId)` → `getRegister`; `loadMyGroups()` → `getMyGroups`; keep `useRegister`, `useMyGroups`, `useCall`, `queueWrite`, `errorText`, types; delete `src/main.tsx` and `src/App.tsx` once `__root.tsx` covers them; wire `configureOutbox` in `__root.tsx` exactly as `main.tsx` did
+- [X] T016 [P] Create `src/routes/api.receipts.$id.ts` per contracts/server-functions.md: PUT (TREASURER; 413 > 1,048,576 bytes; 415 not `image/jpeg`; 409 if `RECEIPTS.head(key)` exists; `RECEIPTS.put`) and GET (member; 404/403; stream body, `Cache-Control: private, max-age=300`)
+- [X] T017 [P] Create `tests/db.test.ts` *(done on `node:sqlite` via `tests/d1-stub.ts` with the real migrations: pool-workers doesn't support vitest 5)*: two `guardedWrite` calls built from the same `write_seq` → exactly one commits, the other retries and commits next; duplicate `txn_ref` → constraint error; re-inserting a ledger id → constraint error
 
-## Path Conventions
+**Checkpoint**: sign in with an email code locally (code appears in the dev log), see an empty home screen, `npx vitest run` green.
 
-Amplify Gen 2 full-stack at repo root: backend in `amplify/`, React app in `src/`, tests in
-`tests/` (plan.md → Project Structure).
+## Phase 3: User Story 1 — Merry-go-round with a transparent register (P1) 🎯 MVP
 
----
+**Goal**: create group, invite, roles, payout order, record payments (split, txn IDs, photos, offline), payouts, reversals, exits, automatic fines, WhatsApp share.
+**Independent test**: quickstart steps 0–4g and 7.
 
-## Phase 1: Setup (Shared Infrastructure)
+- [X] T018 [US1] In `src/server/actions.ts` implement reads `getMyGroups` (memberships joined to groups + PENDING invites where `invite.email = user.email`) and `getRegister(groupId)` (requireMember; all group tables; invites only for TREASURER) returning the shapes `src/api.ts` `Register` already expects
+- [X] T019 [US1] In `src/server/actions.ts` implement `createGroup` (pilot check against `env.PILOT_CREATORS` → NOT_PILOT; validation; inserts group, constitution v1, creator membership TREASURER in one batch), `inviteMember` (TREASURER; ROLE_CONFLICT/TREASURER_LIMIT/GROUP_FULL; random token; expires +14 days; returns `{ id, link: origin + '/join/' + id + '?t=' + token }`), `acceptInvite` (NOT_FOUND/INVITE_EXPIRED/INVITE_USED/WRONG_EMAIL/GROUP_FULL/ROLE_CONFLICT/TREASURER_LIMIT; WAITING if cycle ≥ 1 exists), `assignRole` (before cycle 1 only, else NOT_APPROVED), `drawPayoutOrder` (TREASURER, before cycle 1; seeded shuffle from `rules.ts`; opens cycle 1), `setLocale` — port logic from `amplify/functions/record-entry/handler.ts`
+- [X] T020 [US1] In `src/server/actions.ts` implement `recordPayment` via `guardedWrite`: CLOCK_INVALID, TXN_REQUIRED, POSSIBLE_DUPLICATE (cash, other treasurer, 10 min, unless `confirmDuplicate`), allocation with `rules.ts` (contribution/UT share → levy → fines → cover; OVERPAYMENT), parts `{paymentId}#n`, `txn_ref` insert (constraint → DUPLICATE_TXN), `receiptKey` must exist in R2, auto-reversal of a fine when `recordedAt ≤ deadline` makes the member fully paid, `last_payment_method`; a resend of an existing `paymentId` returns the existing parts
+- [X] T021 [US1] In `src/server/actions.ts` implement `recordEntry` for PAYOUT and REFUND (PAYOUT_BLOCKED until all due members fully paid; cycle COMPLETE; next cycle opened via `openNextCycle` incl. pending constitution adoption; rotation end → `rotations_completed++`, EXITING → EXITED), `reverseEntry` (ALREADY_REVERSED; a payment's parts reversed together; delete its `txn_ref` in the same batch) and `exitMember` (FR-016 by payout position) — all via `guardedWrite`, all idempotent on `id`
+- [X] T022 [US1] Implement the fines job in `src/server/jobs.ts`: for OPEN cycles with `deadline ≤ now`, `fines_applied_at IS NULL`, `late_fine > 0` → FINE per short member (id `fine#{groupId}#{cycle}#{userId}`, `recorded_by 'system'`) + `fines_applied_at` in one `guardedWrite` per cycle; plus invite expiry (PENDING → EXPIRED)
+- [X] T023 [US1] Move pages to file routes: `src/routes/index.tsx` (Groups; drop `fetchAuthSession({ forceRefresh })`, just invalidate `getMyGroups`), `src/routes/join.$inviteId.tsx` (Join; `validateSearch { t }`; drop the session refresh), `src/routes/g.$groupId.tsx` (layout with `GroupNav`, `Outlet`), `src/routes/g.$groupId.index.tsx` (Register), `src/routes/g.$groupId.rules.tsx` (Rules); keep components in `src/pages/` and update `Link` paths from hash routes to path routes; delete `src/router.tsx` code-based routes
+- [ ] T024 [US1] Run quickstart steps 0–4g and 7 on `npm run dev` (two browser profiles), including airplane-mode recording and the concurrency check 4g; fix what fails
 
-**Purpose**: Project initialization
+**Checkpoint**: US1 fully usable; this is the MVP.
 
-- [X] T001 Scaffold a React 19 + Vite + TypeScript app at repo root (`npm create vite@latest . -- --template react-ts`), then add Amplify Gen 2 with `npm create amplify@latest`, producing `package.json`, `src/main.tsx`, `amplify/backend.ts`, `amplify/auth/resource.ts`, `amplify/data/resource.ts`
-- [X] T002 Add runtime deps `aws-amplify`, `@aws-amplify/ui-react`, `idb-keyval`; Lambda deps `@aws-sdk/client-s3`, `@aws-sdk/s3-request-presigner`, `@aws-sdk/s3-presigned-post`, `@aws-sdk/client-cognito-identity-provider`; dev deps `vitest`, `vite-plugin-pwa` in `package.json`; add script `"test": "vitest run"`
-- [X] T003 [P] Configure `vite-plugin-pwa` in `vite.config.ts` (registerType `autoUpdate`, precache all built assets, app name, theme colour, 192/512 icons in `public/`) so the app opens offline (research R11)
-- [X] T004 [P] Add `.gitignore` entries for `amplify_outputs.json`, `.amplify/`, `node_modules/`, `dist/`
-- [X] T005 Configure AWS credentials (`aws configure sso` or IAM profile), run `npx ampx sandbox` once to confirm deploy and `amplify_outputs.json`, and set `npx ampx sandbox secret set PILOT_CREATORS` (research R17; needs an AWS account)
+## Phase 4: User Story 2 — Welfare fund with vote-based use (P2)
 
----
+**Goal**: proposals, 7-day votes with early close, welfare payouts and covers unlocked by passed votes.
+**Independent test**: quickstart step 5.
 
-## Phase 2: Foundational (Blocking Prerequisites)
+- [X] T025 [US2] In `src/server/actions.ts` implement `propose` (NOT_ELIGIBLE; payload via `rules.proposalError`; eligible ids frozen; `closes_at` +7 days) and `vote` (CLOSED/NOT_ELIGIBLE; `vote` PK → ALREADY_VOTED; recount from `vote` rows; `rules.decide`; on PASSED apply RULE_CHANGE/INVESTED_PERCENT via new `constitution_version` effective next cycle (immediately before cycle 1) and ROLE_CHANGE at once or store `result` = error code)
+- [X] T026 [US2] Extend `recordEntry` in `src/server/actions.ts` with WELFARE_OUT and WELFARE_COVER: passed, unused proposal as `refId`; amount ≤ voted amount and ≤ welfare balance; cover ≤ member shortfall
+- [X] T027 [US2] Add vote expiry to `src/server/jobs.ts` (OPEN with `closes_at ≤ now` → REJECTED, `decided_at`) and create routes `src/routes/g.$groupId.votes.tsx` and `src/routes/g.$groupId.welfare.tsx` rendering `src/pages/Votes.tsx` and `src/pages/Welfare.tsx`
+- [ ] T028 [US2] Run quickstart step 5 (set `closes_at` in the past with `wrangler d1 execute groupsave --local --command "…"`, trigger the cron with `curl "http://localhost:5173/cdn-cgi/handler/scheduled?cron=*/15+*+*+*+*"` — check the path against the Cloudflare Vite plugin docs if it 404s)
 
-**Purpose**: Auth, core data, the single writer function, shared rules, i18n shell — needed by every story
+## Phase 5: User Story 3 — Unit trust with multi-signatory withdrawals (P3)
 
-**⚠️ CRITICAL**: No user story work can begin until this phase is complete
+**Goal**: phase-gated unit-trust deposits, valuations, quarterly review, withdrawals approved by N signatories.
+**Independent test**: quickstart step 6.
 
-- [X] T006 Configure email one-time-code (passwordless) sign-in and the standard `locale` user attribute in `amplify/auth/resource.ts`; verify exact `defineAuth` option names against current Amplify Gen 2 docs (research R3, R10)
-- [X] T007 Define core models in `amplify/data/resource.ts` per data-model.md: `SavingsGroup`, `ConstitutionVersion`, `Invite` (group read + invitee owner auth on `email` claim), `Membership` (incl. `lastPaymentMethod`), `Cycle`, `LedgerEntry` (all types from the data-model type table, `paymentId`, `source`, `paymentMethod`, `transactionId`, `receiptKey`, `recordedAt`, `syncedAt`, `recordedBy`), `UserProfile`; group models get only `allow.groupDefinedIn('groupId').to(['read'])`; function-only `TxnRef`. Then deploy to the sandbox and verify whether `observeQuery` delivers updates under dynamic group auth; record the result in research R1 (research R1) — *models done and deployed to the ap-south-1 sandbox; live updates use TanStack Query polling (30 s) instead of `observeQuery`, which sidesteps the dynamic-group subscription question; revisit only if 30 s feels slow in the pilot. `UserProfile` was dropped: language is the Cognito `locale` attribute.*
-- [X] T008 Create `amplify/functions/record-entry/resource.ts` and `amplify/functions/record-entry/handler.ts` skeleton (dispatch on `event.fieldName`, typed errors `{ code }` from contracts/graphql.md, `PILOT_CREATORS` secret in env); register in `amplify/backend.ts`; add `allow.resource(recordEntry)` to the schema; grant IAM `cognito-idp:CreateGroup` and `cognito-idp:AdminAddUserToGroup` on the user pool in `amplify/backend.ts`
-- [X] T009 [P] Create `amplify/storage/resource.ts`: private bucket, path `receipts/*` with `allow.resource(recordEntry).to(['read','write'])` only; register in `amplify/backend.ts` (research R8)
-- [X] T010 Implement pure helpers in `amplify/functions/record-entry/rules.ts`: `isReversed` (incl. whole-payment reversal), `paidThisCycle`, `isFullyPaid`, `pot`, `welfare`, `owes(member)` (contribution, levy, fines, cover), `utBookValue`, `utValue`, `normaliseTxnId`, `txnRequired(method)`, `canHoldRole` (treasurer ≠ signatory, 1–2 treasurers), `groupSizeOk` (2–30), `checkRecordedAt(recordedAt, now, cycleStart)` — integers only, reversed entries excluded (data-model.md → Derived values)
-- [X] T011 [P] Unit tests for T010 in `tests/rules.test.ts`: pot + welfare + UT reconcile to entry sums; unpaid FINE does not raise welfare, FINE_PAYMENT does; reversal exclusion incl. whole payment; role and group-size limits; clock bounds
-- [X] T012 [P] Create `src/i18n/en.json` (all UI strings, `error.<CODE>` for every code in contracts/graphql.md, payment method and entry type names), `src/i18n/lg.json` as `{}` (translations supplied later), and `src/i18n/index.ts` exporting `t(key, vars)` with English fallback, `setLanguage`, `getLanguage`, `formatUGX(n)` → `UGX 50,000` via `Intl.NumberFormat('en-UG')`, `formatDate(iso)` in `Africa/Kampala`
-- [X] T013 [P] `tests/i18n.test.ts`: `formatUGX(50000) === 'UGX 50,000'`; with language `lg` and an empty `lg.json`, `t()` returns the English text (never a key); print the count of untranslated keys without failing
-- [X] T014 Wire `src/main.tsx` and `src/App.tsx`: `Amplify.configure(outputs)`, `<Authenticator>` (Luganda vocabulary hook via `I18n.putVocabulariesForLanguage('lg', …)` left empty until translations arrive), language switcher (localStorage before sign-in, `updateUserAttributes({ locale })` after), simple router incl. `/join/:id`, online/offline indicator, `fetchAuthSession({ forceRefresh: true })` after joining a group
+- [X] T029 [US3] Extend `recordEntry` in `src/server/actions.ts` with UT_DEPOSIT (source WELFARE, ≤ welfare), UT_VALUATION (amount ≥ 0; sets `last_review_at`, clears `review_due`) and UT_WITHDRAWAL (`refId` = APPROVED request, equal amount → EXECUTED), all LOCKED by `rules.utLockReason`; first deposit sets `last_review_at`; PAYOUT to a member with `invest_payout` while unlocked becomes UT_DEPOSIT source PAYOUT
+- [X] T030 [US3] In `src/server/actions.ts` implement `requestWithdrawal` (TREASURER; LOCKED; ≤ latest valuation → else VALIDATION) and `approveWithdrawal` (SIGNATORY; `approval` PK → ALREADY_APPROVED; CLOSED if not PENDING; APPROVED when count ≥ `signatories_required`)
+- [X] T031 [US3] Add the quarterly review job to `src/server/jobs.ts` (`last_review_at ≤ now − 90 days` and `review_due = 0` → 1) and create `src/routes/g.$groupId.unit-trust.tsx` rendering `src/pages/UnitTrust.tsx`
+- [ ] T032 [US3] Run quickstart step 6
 
-**Checkpoint**: sandbox deploys; a user signs in with an email code; switching to Luganda shows English fallback; `npm test` green.
+## Phase 6: User Story 4 — Invested share by vote (P4)
 
----
+**Goal**: after 12 months, members vote an invested percentage and can opt to invest their payout.
+**Independent test**: backdate `savings_group.started_at` by 13 months locally, pass an INVESTED_PERCENT vote, record a payment and a payout.
 
-## Phase 3: User Story 1 – Merry-go-round with a transparent register (Priority: P1) 🎯 MVP
+- [X] T033 [US4] In `src/server/actions.ts` enforce LOCKED for INVESTED_PERCENT proposals under 12 months (`rules.isYearOld`) and implement `setInvestPayout` (own membership; LOCKED under 12 months); confirm `recordPayment` splits CONTRIBUTION/UT_DEPOSIT with the cumulative rule (existing `rules.ts` tests cover the arithmetic)
+- [ ] T034 [US4] Run the US4 independent test above on `npm run dev`
 
-**Goal**: A pilot treasurer creates a group, invites members by email or link, and runs a full rotation: one-payment-per-pay-in split into contribution, levy and fine payments; MoMo/Airtel IDs; optional photos; offline recording; automatic late fines; blocked payouts; exits and refunds. Every member sees the same register and can share it to WhatsApp.
+## Phase 7: Polish & cross-cutting
 
-**Independent Test**: quickstart.md steps 0–4f and 7.
+- [X] T035 Delete `amplify/`, `amplify_outputs.json`, `amplify.yml`, `.amplify/` *(the two untracked sandbox outputs are gitignored and kept until T039)*; `rg -i "amplify|cognito|appsync" src tests` returns nothing; `npx tsc --noEmit` and `npx vitest run` green
+- [X] T036 [P] Add a test in `tests/rules.test.ts` (or `tests/db.test.ts`) that fails if any file in `src/server/` contains `UPDATE ledger_entry` or `DELETE FROM ledger_entry` (research R2)
+- [ ] T037 Deploy: `npx wrangler login` (owner), `npx wrangler d1 create groupsave` + `r2 bucket create groupsave-receipts` (if not done), `npx wrangler d1 migrations apply groupsave --remote`, `wrangler secret put BETTER_AUTH_SECRET`, `PILOT_CREATORS` and `RESEND_API_KEY`, set `EMAIL_FROM` to an address on a domain verified in Resend, `npm run deploy`; sign in on the `*.workers.dev` URL
+- [ ] T038 Run the full quickstart walk-through on the deployed Worker from a low-end Android phone on 3G, including airplane-mode recording (owner)
+- [ ] T039 Tear down the AWS Amplify sandbox (`npx ampx sandbox delete`) and the Amplify Hosting app `groupsave` — only after the owner confirms T038 (owner decision)
+- [ ] T040 [P] *(deferred — product owner)* Fill `src/i18n/lg.json`; then make the sign-in email bilingual in `src/server/auth.ts`
 
-### Server
+## Dependencies
 
-- [X] T015 [US1] Add custom mutations `createGroup`, `inviteMember`, `acceptInvite`, `assignRole`, `drawPayoutOrder`, `recordPayment`, `recordEntry`, `reverseEntry`, `exitMember`, `getReceiptUploadUrl`, `getReceiptUrl` to `amplify/data/resource.ts` with args/returns from contracts/graphql.md, each `a.handler.function(recordEntry)` and `allow.authenticated()`
-- [X] T016 [US1] Implement in `amplify/functions/record-entry/handler.ts`: `createGroup` (NOT_PILOT check against `PILOT_CREATORS`; SavingsGroup + ConstitutionVersion v1 + caller TREASURER Membership + Cognito group `groupId`), `inviteMember` (random token, 14-day expiry, returns link; ROLE_CONFLICT, TREASURER_LIMIT, GROUP_FULL), `acceptInvite` (token, single use, email match, expiry, size and role checks, add to Cognito group), `assignRole`, `drawPayoutOrder` (lottery with stored seed; creates cycles with startsAt/deadline)
-- [X] T017 [US1] Add to `amplify/functions/record-entry/rules.ts`: `allocatePayment(amount, owes, investedPercent, investedSoFar)` (contribution → levy → fines oldest first → cover; cumulative floor for invested share; remainder → OVERPAYMENT), `payoutAllowed(cycle, entries, members)` (every due member fully paid), `exitSettlement`, `rotationEnd(group, memberships)` (EXITING → EXITED, refunds due), `lateMembers`, `fineToReverse(payment, cycle, entries)`, `possibleCashDuplicate(payment, recent)` (other treasurer, same member/cycle/amount, ≤ 10 min)
-- [X] T018 [P] [US1] Tests for T017 in `tests/rules.test.ts`: 55,000 → contribution + levy; 60,000 with a fine owed → + fine payment; overpayment; invested split never drifts across partial payments; payout blocked/allowed; both exit cases and rotation end; late members; late-sync fine reversal; cash duplicate window
-- [X] T019 [US1] Implement `recordPayment` in `amplify/functions/record-entry/handler.ts`: TREASURER check, retry by `id`, CLOCK_INVALID, TXN_REQUIRED, `TxnRef` per payment (DUPLICATE_TXN, orphan takeover), POSSIBLE_DUPLICATE unless `confirmDuplicate`, create parts `{id}#n` from `allocatePayment`, late-sync fine REVERSAL by `system`, update `Membership.lastPaymentMethod`
-- [X] T020 [US1] Implement `recordEntry` for PAYOUT and REFUND in `amplify/functions/record-entry/handler.ts`: method + TXN rules, PAYOUT_BLOCKED via `payoutAllowed`, payout amount = pot, cycle OPEN → COMPLETE and next cycle OPEN, on last payout `rotationsCompleted++` and `rotationEnd`
-- [X] T021 [US1] Implement `reverseEntry` (target entry or whole payment; ALREADY_REVERSED; deletes the payment's `TxnRef`) and `exitMember` (`exitSettlement`, retry-safe) in `amplify/functions/record-entry/handler.ts`
-- [X] T022 [US1] Implement `getReceiptUploadUrl` (TREASURER; presigned POST to `receipts/{groupId}/{id}.jpg`, 5 min, `Content-Type: image/jpeg`, `content-length-range` 1–1,048,576) and `getReceiptUrl` (group member; presigned GET, 5 min) in `amplify/functions/record-entry/handler.ts`; validate `receiptKey` in `recordPayment`/`recordEntry`
-- [X] T023 [US1] Create `amplify/functions/scheduler/resource.ts` (every 15 min; check Gen 2 schedule syntax) and `amplify/functions/scheduler/handler.ts` with jobs Fines (if `lateFine > 0`: FINE `fine#{cycleId}#{userId}` per `lateMembers`, recordedBy `system`, set `finesAppliedAt`) and Invite expiry; register in `amplify/backend.ts` with data access (research R5)
+- Setup (T001–T006) → Foundational (T007–T017) → US1 (T018–T024) → US2, US3, US4.
+- US2, US3 and US4 all extend `src/server/actions.ts` and `jobs.ts`, so run them in order
+  (P2 → P3 → P4); each is independently testable once done.
+- T035 after US1 at the earliest (the old handler is the porting reference until then).
+- T037 needs the owner's Cloudflare login; T038–T039 are owner actions.
 
-### Client
+## Parallel examples
 
-- [X] T024 [P] [US1] Implement `src/offline/outbox.ts` per contracts/outbox.md (ops incl. `recordPayment`; FIFO per group; photo via presigned POST with 3 retries; network → PENDING; business codes → REJECTED; `confirm(id)` for POSSIBLE_DUPLICATE; triggers start/online/visible/30 s; session check; owner `userId`)
-- [X] T025 [P] [US1] `tests/outbox.test.ts` with mocked API and `idb-keyval`: FIFO order, REJECTED doesn't block next, network error retried, same `id` resent after lost response, `confirm` resends with `confirmDuplicate`, other user's items not sent
-- [X] T026 [P] [US1] *(done with the TanStack Query IndexedDB persister instead of a separate file)* Implement `src/offline/snapshot.ts`: save last-loaded register per group after each load; load when offline; expose `loadedAt`
-- [X] T027 [P] [US1] Implement `src/lib/resizeImage.ts`: canvas resize to max 1280 px, JPEG quality 0.7, step down until ≤ ~300 KB, returns Blob
-- [X] T028 [P] [US1] Implement `src/lib/share.ts`: `buildCycleSummary(data, lang)` (group, cycle, recipient, deadline, paid ✅ / owes ❌ incl. fines owed, pot, welfare; never transaction IDs or photos) and `shareToWhatsApp(text)` (`navigator.share`, fallback `https://wa.me/?text=`); `tests/share.test.ts` asserts no transaction IDs and English fallback for `lg`
-- [X] T029 [P] [US1] Pages `src/pages/Groups.tsx` (my groups; create group with constitution fields and 2–30 hint; pending email invites with accept) and `src/pages/Join.tsx` (`/join/:id?t=` accept, errors translated)
-- [X] T030 [P] [US1] Page `src/pages/Rules.tsx`: constitution and past versions, members with roles, payout order; treasurer: create invite (email or copy link), assign roles, draw payout order before cycle 1
-- [X] T031 [US1] Page `src/pages/Register.tsx`: current cycle (recipient, deadline, pot), per member paid / owes (contribution, levy, fines) / late / "refund due"; ledger grouped by payment with method, transaction ID, receipt thumbnail (tap → `getReceiptUrl`), recordedAt + syncedAt; live via `observeQuery` or 30 s polling per research R1; offline from snapshot with "last updated" banner; outbox rows "not yet synced" / "rejected: <reason>" with dismiss and "Save anyway" for POSSIBLE_DUPLICATE
-- [X] T032 [US1] Treasurer actions on `src/pages/Register.tsx`: "Paid in full" per member row (pre-fills amount owed + `lastPaymentMethod`), payment form (amount, method, transaction ID required for MoMo/Airtel, optional photo → `resizeImage`), payout/refund, reverse, exit — all through `outbox.enqueue`; "Share to WhatsApp" for every member
-- [X] T033 [US1] CSV export + print stylesheet on `src/pages/Register.tsx` (FR-013): headers in chosen language (English fallback), one row per ledger part with paymentId, method, transaction ID, recordedAt, syncedAt
+- Setup: T004, T005, T006 together (different files).
+- Foundational: T016 and T017 together after T009–T010.
+- US1: T018–T021 are one file (`actions.ts`) → sequential; T022 (`jobs.ts`) and T023 (routes) can run beside them.
 
-**Checkpoint**: US1 independently usable — a pilot group can replace its paper book.
+## Implementation strategy
 
----
-
-## Phase 4: User Story 2 – Welfare fund with time-boxed votes (Priority: P2)
-
-**Goal**: Welfare payouts and welfare covers only after a passed vote; votes pass/fail early or expire after 7 days; rule and role changes via the same votes.
-
-**Independent Test**: quickstart.md step 5.
-
-- [X] T034 [US2] Add models `Proposal` (createdAt, closesAt, eligibleCount, yesCount, noCount, status) and `Vote` (id `{proposalId}#{userId}`) read-only to group, plus mutations `propose`, `vote` in `amplify/data/resource.ts`
-- [X] T035 [US2] Add `decide(yes, no, eligible)` and `eligibleAt(memberships)` to `amplify/functions/record-entry/rules.ts`; tests in `tests/rules.test.ts` (early pass, early fail, tie fails, non-voters count as no)
-- [X] T036 [US2] Implement `propose` (freeze eligibleCount, closesAt +7 days, LOCKED for INVESTED_PERCENT < 12 months) and `vote` (NOT_ELIGIBLE, ALREADY_VOTED, CLOSED; `decide`; on PASS: RULE_CHANGE → new ConstitutionVersion from next cycle; ROLE_CHANGE / WELFARE_OUT / WELFARE_COVER → unlock by `refId`) in `amplify/functions/record-entry/handler.ts`
-- [X] T037 [US2] Extend `recordEntry` in `amplify/functions/record-entry/handler.ts` for WELFARE_OUT (method + TXN rules) and WELFARE_COVER (member, cycle, amount ≤ shortfall) — both require PASSED proposal `refId` (NOT_APPROVED); `paidThisCycle` already counts covers and `allocatePayment` already repays them
-- [X] T038 [US2] Add Vote expiry job to `amplify/functions/scheduler/handler.ts`: OPEN proposals with `closesAt ≤ now` → REJECTED
-- [X] T039 [P] [US2] Pages `src/pages/Welfare.tsx` (balance, levies, fine payments, covers owed, payouts) and `src/pages/Votes.tsx` (open proposals with countdown and yes/needed, vote buttons disabled offline, history); covers owed shown in `src/lib/share.ts` summary
-
-**Checkpoint**: US1 + US2 work independently.
-
----
-
-## Phase 5: User Story 3 – Unit-trust tracking with multi-signatory withdrawals (Priority: P3)
-
-**Goal**: After one rotation, record unit-trust deposits and valuations; withdrawals need N distinct signatories (never the treasurer); quarterly review reminder.
-
-**Independent Test**: quickstart.md step 6.
-
-- [X] T040 [US3] Add models `WithdrawalRequest`, `Approval` (read-only to group) and mutations `requestWithdrawal`, `approveWithdrawal` in `amplify/data/resource.ts`
-- [X] T041 [US3] Add `utUnlocked(group, memberships, constitution)` and `withdrawalApproved(approvals, required)` to `amplify/functions/record-entry/rules.ts`; tests in `tests/rules.test.ts`
-- [X] T042 [US3] Implement `requestWithdrawal`, `approveWithdrawal` (SIGNATORY only, distinct, ALREADY_APPROVED) and UT_DEPOSIT (`source = WELFARE`) / UT_VALUATION / UT_WITHDRAWAL in `recordEntry` (LOCKED, NOT_APPROVED) in `amplify/functions/record-entry/handler.ts`; UT_VALUATION sets `lastReviewAt` and clears `reviewDue`
-- [X] T043 [US3] Add Quarterly review job to `amplify/functions/scheduler/handler.ts`: `reviewDue = true` when UT active and `lastReviewAt` > 90 days
-- [X] T044 [P] [US3] Page `src/pages/UnitTrust.tsx`: locked state with reason, deposits (with photos), valuations, growth to date, "returns not guaranteed / not financial advice" notice, withdrawal requests with approval progress, review-due banner
-
-**Checkpoint**: US1–US3 work independently.
-
----
-
-## Phase 6: User Story 4 – Controlled growth by vote (Priority: P4)
-
-**Goal**: After 12 months, a vote sets an invested percentage of contributions; members may opt to invest their payout.
-
-**Independent Test**: 12-month-old group (sandbox: backdate `startedAt`) passes a 20% vote; next 50,000 contribution records CONTRIBUTION 40,000 + UT_DEPOSIT 10,000; payout = pot; opted-in member's payout recorded as UT_DEPOSIT (`source = PAYOUT`).
-
-- [X] T045 [US4] In `amplify/functions/record-entry/handler.ts`: pass the effective `investedPercent` and member's invested-so-far into `allocatePayment` in `recordPayment` (logic already in T017); add tests for 20% and odd amounts in `tests/rules.test.ts`
-- [X] T046 [US4] In `amplify/functions/record-entry/handler.ts`: when the recipient has `investPayout`, record the payout as UT_DEPOSIT (`source = PAYOUT`) attributed to them instead of PAYOUT (still completes the cycle)
-- [X] T047 [P] [US4] UI: invested-percent proposal and payout opt-in on `src/pages/Rules.tsx`; pot vs invested split per member on `src/pages/Register.tsx`
-
----
-
-## Phase 7: Polish & Cross-Cutting Concerns
-
-- [ ] T048 Connect the repo to Amplify Hosting (main = prod), set `PILOT_CREATORS` in the console secrets, deploy
-- [ ] T049 Run the full quickstart.md walk-through on the deployed branch using a low-end Android phone on 3G, including airplane-mode recording
-- [ ] T050 [P] *(deferred — product owner)* Fill `src/i18n/lg.json` and the Authenticator Luganda vocabulary in `src/main.tsx`
-- [ ] T051 [P] *(deferred — after T050)* Bilingual (English + Luganda) sign-in code email via `amplify/auth/resource.ts` or a custom message trigger (research R10)
-
----
-
-## Dependencies & Execution Order
-
-- **Setup (T001–T005)** → **Foundational (T006–T014)** → user stories.
-- **US1 (T015–T033)**: server T015 → T016 → T017 → T019 → T020 → T021 → T022; T023 after T017. Client T024–T030 can start once T014 is done; T031–T033 need T024, T026–T028 and the server mutations.
-- **US2 (T034–T039)**: after US1 (extends `recordEntry`; covers use `allocatePayment`). T038 needs T023.
-- **US3 (T040–T044)**: needs a completed rotation (US1) to test; can run alongside US2 — both edit `handler.ts`/`rules.ts`, coordinate.
-- **US4 (T045–T047)**: needs US2 votes and US3 unit-trust entries.
-- **Polish**: T048–T049 last; T050–T051 whenever translations arrive.
-
-## Parallel Opportunities
-
-- Setup: T003, T004.
-- Foundational: T009, T011, T012, T013 alongside T007/T008/T010.
-- US1: T018 and T024–T030 while handler tasks T019–T022 proceed.
-- After US1: US2 and US3 by two developers.
-
-### Parallel example: User Story 1
-
-```text
-Developer A: T019 → T020 → T021 → T022 (handler.ts)
-Developer B: T024 outbox.ts + T025 outbox.test.ts + T026 snapshot.ts
-Developer C: T027 resizeImage.ts, T028 share.ts, T029 Groups/Join, T030 Rules.tsx
-```
-
-## Implementation Strategy
-
-1. **MVP** = Phases 1–3 (T001–T033): replaces the paper register for pilot groups — invites,
-   split payments with MoMo IDs and photos, offline recording, automatic fines, WhatsApp sharing,
-   English UI with Luganda switch ready for translations.
-2. Then US2 → US3 → US4, mirroring the savings plan's phases; validate each with its test.
-3. Before wider launch: Luganda translations (T050–T051) and the deferred data-protection work.
+1. MVP = Phases 1–3: the register works end to end on Cloudflare locally; deploy (T037) right
+   after if the owner wants an early pilot.
+2. Add US2 → US3 → US4, re-running each story's quickstart step.
+3. Polish: remove AWS, deploy, phone walk-through, AWS teardown.

@@ -1,4 +1,7 @@
 // The group register: cycle, pot, who owes what, the ledger, and the treasurer's actions (T032, T033).
+import { confirm as ask } from '@ui-sdk/react/alert-dialog'
+import { Button } from '@ui-sdk/react/button'
+import { Input } from '@ui-sdk/react/input'
 import { useState, type FormEvent } from 'react'
 import { Link } from '@tanstack/react-router'
 import { errorText, queueWrite, receiptUrl, useRegister, type LedgerRow, type Membership, type Register as Reg } from '../api'
@@ -6,7 +9,7 @@ import { confirm, dismiss, type Op, type OutboxItem } from '../offline/outbox'
 import GroupNav from './GroupNav'
 import {
   cyclesWithoutPayoutTo, investedThisCycle, isReversed, METHODS, owes, owesTotal, payoutAllowed, pot, refundDue, txnRequired, welfare,
-} from '../../amplify/functions/record-entry/rules'
+} from '../server/rules'
 import { formatDate, formatDay, formatUGX, t } from '../i18n'
 import { resizeImage } from '../lib/resizeImage'
 import { buildCycleSummary, shareToWhatsApp } from '../lib/share'
@@ -124,9 +127,9 @@ export default function Register({ groupId, userId }: { groupId: string; userId:
             <div><span>{t('reg.welfare')}</span><strong>{formatUGX(welfare(entries))}</strong></div>
           </div>
           <div className="row noprint">
-            <button className="secondary" onClick={share}>{t('reg.share')}</button>
-            <button className="secondary" onClick={() => exportCsv(reg, name)}>{t('reg.export')}</button>
-            <button className="secondary" onClick={() => window.print()}>{t('reg.print')}</button>
+            <Button className="secondary" onClick={share}>{t('reg.share')}</Button>
+            <Button className="secondary" onClick={() => exportCsv(reg, name)}>{t('reg.export')}</Button>
+            <Button className="secondary" onClick={() => window.print()}>{t('reg.print')}</Button>
           </div>
         </>
       )}
@@ -166,17 +169,17 @@ export default function Register({ groupId, userId }: { groupId: string; userId:
             )}
             {treasurer && cycle && (
               <div className="row noprint">
-                {m.total > 0 && paying !== m.userId && <button onClick={() => setPaying(m.userId)}>{t('reg.recordPayment')}</button>}
+                {m.total > 0 && paying !== m.userId && <Button onClick={() => setPaying(m.userId)}>{t('reg.recordPayment')}</Button>}
                 {m.refund > 0 && (
-                  <button className="secondary" onClick={() => {
+                  <Button className="secondary" onClick={() => {
                     const amount = Number(prompt(t('pay.amount'), String(m.refund)))
                     if (amount > 0) void queue('recordEntry', { type: 'REFUND', userId: m.userId, amount, paymentMethod: 'CASH' })
-                  }}>{t('reg.recordRefund')}</button>
+                  }}>{t('reg.recordRefund')}</Button>
                 )}
                 {(m.status === 'ACTIVE' || m.status === 'WAITING') && m.userId !== userId && (
-                  <button className="secondary" onClick={() => confirmThen(t('reg.exitConfirm', { name: m.displayName }), () => queue('exitMember', { userId: m.userId }))}>
+                  <Button className="secondary" onClick={() => confirmThen(t('reg.exitConfirm', { name: m.displayName }), () => queue('exitMember', { userId: m.userId }))}>
                     {t('reg.exit')}
-                  </button>
+                  </Button>
                 )}
               </div>
             )}
@@ -184,8 +187,8 @@ export default function Register({ groupId, userId }: { groupId: string; userId:
               <form className="form" onSubmit={(e) => submitPayment(e, m)}>
                 <PaymentFields m={m} />
                 <div className="row">
-                  <button type="submit">{t('form.save')}</button>
-                  <button type="button" className="secondary" onClick={() => setPaying(undefined)}>{t('form.cancel')}</button>
+                  <Button type="submit">{t('form.save')}</Button>
+                  <Button type="button" className="secondary" onClick={() => setPaying(undefined)}>{t('form.cancel')}</Button>
                 </div>
               </form>
             )}
@@ -194,13 +197,13 @@ export default function Register({ groupId, userId }: { groupId: string; userId:
       </ul>
 
       {treasurer && cycle && (
-        <button
+        <Button
           disabled={!canPayOut || potNow === 0}
           title={canPayOut ? undefined : t('error.PAYOUT_BLOCKED')}
           onClick={() => queue('recordEntry', { type: 'PAYOUT', amount: potNow, paymentMethod: 'CASH' })}
         >
           {t('reg.recordPayout', { amount: formatUGX(potNow) })}
-        </button>
+        </Button>
       )}
       {treasurer && cycle && !canPayOut && <p className="hint">{t('error.PAYOUT_BLOCKED')}</p>}
 
@@ -222,12 +225,12 @@ export default function Register({ groupId, userId }: { groupId: string; userId:
                 {first.reason && ` · ${first.reason}`}
               </small>
               <div className="row noprint">
-                {first.receiptKey && <button className="link" onClick={() => openReceipt(first.receiptKey!)}>{t('reg.receipt')}</button>}
+                {first.receiptKey && <Button className="link" onClick={() => openReceipt(first.receiptKey!)}>{t('reg.receipt')}</Button>}
                 {treasurer && !reversed && first.type !== 'REVERSAL' && first.type !== 'PAYOUT' && (
-                  <button className="link" onClick={() => {
+                  <Button className="link" onClick={() => {
                     const reason = prompt(t('reg.reverseReason'))?.trim()
                     if (reason) void queue('reverseEntry', { targetId: k, reason })
-                  }}>{t('reg.reverse')}</button>
+                  }}>{t('reg.reverse')}</Button>
                 )}
               </div>
             </li>
@@ -238,15 +241,16 @@ export default function Register({ groupId, userId }: { groupId: string; userId:
   )
 }
 
-function confirmThen(message: string, fn: () => unknown) {
-  if (window.confirm(message)) void fn()
+/** In-app confirm (ui-sdk alert dialog, rendered by the root's OverlayHost). */
+async function confirmThen(message: string, fn: () => unknown) {
+  if (await ask({ title: message, confirmLabel: t('form.yes'), cancelLabel: t('form.cancel') })) await fn()
 }
 
 function PaymentFields({ m }: { m: Row }) {
   const [method, setMethod] = useState(m.lastPaymentMethod ?? 'CASH')
   return (
     <>
-      <label>{t('pay.amount')}<input name="amount" type="number" min={1} max={m.total} step={1} defaultValue={m.total} required inputMode="numeric" /></label>
+      <label>{t('pay.amount')}<Input name="amount" type="number" min={1} max={m.total} step={1} defaultValue={String(m.total)} required inputMode="numeric" /></label>
       <label>
         {t('pay.method')}
         <select name="method" value={method} onChange={(e) => setMethod(e.target.value)}>
@@ -254,7 +258,7 @@ function PaymentFields({ m }: { m: Row }) {
         </select>
       </label>
       {method !== 'CASH' && (
-        <label>{t('pay.txn')}<input name="txn" required={txnRequired(method)} autoCapitalize="characters" maxLength={40} /></label>
+        <label>{t('pay.txn')}<Input name="txn" required={txnRequired(method)} autoCapitalize="characters" maxLength={40} /></label>
       )}
       <label>{t('pay.photo')}<input name="photo" type="file" accept="image/*" capture="environment" /></label>
     </>
@@ -269,8 +273,8 @@ function OutboxRow({ item, name }: { item: OutboxItem; name: (id?: string | null
       <li className="rejected">
         {label} — {t('reg.rejected', { reason: t(`error.${item.error}`, { detail: '' }) })}
         <div className="row">
-          {item.error === 'POSSIBLE_DUPLICATE' && <button onClick={() => confirm(item.id)}>{t('reg.saveAnyway')}</button>}
-          <button className="secondary" onClick={() => dismiss(item.id)}>{t('reg.dismiss')}</button>
+          {item.error === 'POSSIBLE_DUPLICATE' && <Button onClick={() => confirm(item.id)}>{t('reg.saveAnyway')}</Button>}
+          <Button className="secondary" onClick={() => dismiss(item.id)}>{t('reg.dismiss')}</Button>
         </div>
       </li>
     )
@@ -278,7 +282,7 @@ function OutboxRow({ item, name }: { item: OutboxItem; name: (id?: string | null
   if (item.status === 'SENT_NO_PHOTO') {
     return (
       <li>
-        {label} — {t('reg.noPhoto')} <button className="secondary" onClick={() => dismiss(item.id)}>{t('reg.dismiss')}</button>
+        {label} — {t('reg.noPhoto')} <Button className="secondary" onClick={() => dismiss(item.id)}>{t('reg.dismiss')}</Button>
       </li>
     )
   }

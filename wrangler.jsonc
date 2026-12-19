@@ -1,0 +1,16 @@
+// GroupSave Worker: TanStack Start + D1 + R2 + Cron (plan.md). IDs are filled in by automatic
+// provisioning on first deploy; secrets (BETTER_AUTH_SECRET, PILOT_CREATORS, RESEND_API_KEY) via
+// `wrangler secret put`, and `.dev.vars` locally.
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "groupsave",
+  "main": "src/server.ts",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "d1_databases": [{ "binding": "DB", "database_name": "groupsave", "migrations_dir": "migrations" }],
+  "r2_buckets": [{ "binding": "RECEIPTS", "bucket_name": "groupsave-receipts" }],
+  "triggers": { "crons": ["*/15 * * * *"] },
+  "vars": { "EMAIL_FROM": "GroupSave <onboarding@resend.dev>" },
+  "observability": { "enabled": true, "head_sampling_rate": 1 },
+  "upload_source_maps": true
+}

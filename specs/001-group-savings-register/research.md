@@ -1,76 +1,86 @@
 # Research: Group Savings Register
 
+Platform: TanStack Start on Cloudflare Workers (constitution v2.0.0). Sources:
+[Cloudflare — TanStack Start](https://developers.cloudflare.com/workers/framework-guides/web-apps/tanstack-start/),
+[Resend send email API](https://resend.com/docs/api-reference/emails/send-email),
+[Better Auth email OTP](https://better-auth.com/docs/plugins/email-otp),
+[TanStack Start SPA mode](https://tanstack.com/start/latest/docs/framework/react/guide/spa-mode).
+
 ## R1. Multi-tenant authorization (members see only their group)
 
-- **Decision**: One Cognito user-pool group per savings group, named by the `SavingsGroup.id`.
-  Models carry `groupId` and use `allow.groupDefinedIn('groupId').to(['read'])`. The
-  `recordEntry` Lambda adds users to the Cognito group (`AdminAddUserToGroup`) on join.
-- **Rationale**: Authorization enforced by AppSync itself, zero custom resolvers for reads.
-- **Alternatives**: Owner-based auth with `allow.ownersDefinedIn('memberIds')` (array of owners)
-  — works too, but array grows per row and must be copied to every entry. Custom Lambda
-  authorizer — more code.
-- **Live updates (verify at T007)**: real-time subscriptions may not be delivered for models
-  using dynamic group authorization. If `observeQuery` does not deliver updates in the sandbox,
-  the client refetches every 30 s while the page is visible (still meets SC-003's 1 minute).
-  Record the outcome here.
-- **Invites**: the `Invite` model is also readable by the invitee through owner auth on the
-  `email` token claim (`allow.ownerDefinedIn('email').identityClaim('email')` — verify syntax).
-- **Ceiling**: Cognito quota of 10,000 groups per user pool, and the user must refresh tokens
-  after joining (`fetchAuthSession({ forceRefresh: true })`). Upgrade path past ~10k groups:
-  switch to `ownersDefinedIn` or a Lambda authorizer.
+- **Decision**: A `membership(group_id, user_id, role, status)` table. Every server function
+  starts with the Better Auth session → the caller's membership row in that group → optional
+  role check (writes also require a status other than EXITED) → else `FORBIDDEN`. Reading the
+  register needs only a membership row, so members who left keep read access to their history. Every query then filters on that `group_id`.
+- **Rationale**: One check in one place; D1 has no row-level security, so the server function is
+  the boundary (constitution IV). No token refresh after joining — membership is read per request.
+- **Live updates**: TanStack Query refetches the register every 30 s while the page is visible
+  (SC-003 allows 1 minute). Websockets/Durable Objects not needed at pilot scale.
+- **Alternatives**: D1 database per group — isolation, but migrations × groups. Durable Object
+  per group — strong consistency, more moving parts than needed.
 
 ## R2. Append-only ledger and server-side rules
 
-- **Decision**: Clients never get `create/update/delete` on `LedgerEntry`, `Vote`, `Approval`,
-  `ConstitutionVersion`. All writes go through custom mutations backed by one function
-  (`a.handler.function(recordEntry)`), and the function is granted access with
-  `allow.resource(recordEntry)` on the schema.
+- **Decision**: Clients never touch D1. All writes are actions in `src/server/actions.server.ts` (behind the `rpc` server function)
+  that call the pure `rules.ts`, then write with one `DB.batch([...])` (atomic). The code has no
+  UPDATE/DELETE on `ledger_entry`; a test greps the server folder to keep it that way.
 - **Rationale**: Principles II and IV; one place to test.
-- **Alternatives**: Per-operation Lambdas — more files, same logic. JS resolvers — harder to
-  unit-test.
 
 ## R3. Sign-in
 
-- **Decision**: Email one-time code only in v1 (clarified 2026-12-19), via Cognito passwordless
-  `defineAuth` options. Verify the exact option names against current Amplify Gen 2 docs.
-- **Rationale**: No passwords to forget; no SMS cost/sender registration for v1.
-- **Later**: phone + SMS OTP through a Cognito custom SMS sender Lambda using a Ugandan gateway
-  (e.g. Africa's Talking).
+- **Decision**: Better Auth with the `emailOTP` plugin: `sendVerificationOtp({ email, type:
+  'sign-in' })` then `signIn.emailOtp({ email, otp })`. Unknown emails are registered
+  automatically, so invitees never hit a "sign up first" dead end (the problem seen with Cognito).
+  Codes: 6 digits, 5 minutes, 3 attempts (plugin defaults). The plugin's `sendVerificationOTP`
+  POSTs to `https://api.resend.com/emails` with `Authorization: Bearer ${RESEND_API_KEY}` and
+  `{ from, to, subject, text }` (plain `fetch`, no SDK) and is not awaited
+  (`ctx.waitUntil`) to avoid timing attacks. Database: the D1 binding passed to Better Auth
+  (native D1 support; if the installed version lacks it, the `kysely-d1` dialect). Auth tables
+  are generated with the Better Auth CLI and committed as `migrations/0001_auth.sql`.
+  Session: cookie, 30-day expiry, refreshed on use (R12).
+- **Prerequisite (operations)**: a Resend API key and a domain verified in Resend for `from`.
+  Without a verified domain Resend only delivers to the account owner's own address (fine for
+  development). Without `RESEND_API_KEY` (local dev) the code is logged to the console instead.
+- **Alternatives**: Cloudflare Email Service binding — same platform, but arbitrary recipients
+  need Workers Paid plus domain onboarding (owner chose Resend, 2026-12-19). Hand-rolled OTP +
+  session table — fewer deps, but security-critical code.
+- **Later**: phone + SMS OTP through a Ugandan gateway (e.g. Africa's Talking).
 
 ## R4. Duplicate / concurrent writes and transaction-ID uniqueness
 
-- **Decision**: The client generates the `LedgerEntry.id` (UUID) up front, so a retry re-sends the
-  same id and the create fails as "already exists" → handler returns the existing entry.
-  Transaction-ID uniqueness is per payment: a `TxnRef` record with deterministic
-  `id = groupId#method#transactionId` holding `paymentId`; the handler creates `TxnRef` first, then
-  the payment's parts (which all share that transaction ID — so contribution + levy in one MoMo
-  transfer is not a duplicate). If `TxnRef` exists for a different `paymentId` whose parts exist
-  and are not reversed → `DUPLICATE_TXN`; an orphan (parts never written) is taken over. Reversing
-  a payment deletes its `TxnRef`.
-  Cash has no transaction ID, so `recordPayment` returns POSSIBLE_DUPLICATE when the other
-  treasurer recorded the same member/cycle/amount in cash within 10 minutes, unless
-  `confirmDuplicate` is set.
-- **Rationale**: Writes stay inside AppSync (so subscriptions fire for SC-003) while using the
-  create-if-not-exists behaviour of generated create mutations. Handles double taps, two
-  treasurers on 3G, and the same MoMo ID typed twice.
-- **Alternative**: DynamoDB `TransactWriteItems` directly — atomic, but bypasses AppSync so
-  members' live views would not update.
+- **Decision**:
+  - **Retry safety**: the client generates entry/payment ids (UUID) at enqueue time. `ledger_entry.id`
+    is the PRIMARY KEY, so a resend fails the insert; the handler then returns the existing result.
+  - **Transaction IDs**: `UNIQUE (group_id, payment_method, transaction_id)` on a `txn_ref` table
+    (one row per payment; parts of one payment share the id, so contribution + levy in one MoMo
+    transfer is not a duplicate). Reversing a payment deletes its `txn_ref` row in the same batch
+    (the ledger itself is untouched). Constraint failure → `DUPLICATE_TXN`.
+  - **Cash**: `POSSIBLE_DUPLICATE` when the other treasurer recorded the same member/cycle/amount
+    in cash within 10 minutes, unless `confirmDuplicate`.
+  - **Concurrent writers (write guard)**: a server function reads the group's `write_seq`,
+    computes with `rules.ts`, and its batch starts with
+    `INSERT INTO group_write(group_id, seq) VALUES (?, write_seq + 1)` (PRIMARY KEY
+    `(group_id, seq)`) plus `UPDATE savings_group SET write_seq = ?`. If another writer committed
+    first, the insert violates the key, D1 rolls the whole batch back, and the function re-reads
+    and retries (max 3, then `BUSY`). Two treasurers can never allocate the same outstanding
+    amount twice.
+- **Rationale**: Uses SQLite constraints instead of locks; `batch()` is a transaction.
+- **Ceiling**: one write at a time per group, which is fine for one group's register. If a group ever needs
+  more throughput, move its writes into a Durable Object.
 
-## R5. Scheduled jobs: fines, vote expiry, quarterly review (FR-007, FR-004a, FR-011)
+## R5. Scheduled jobs: fines, vote expiry, invite expiry, quarterly review (FR-007, FR-004a, FR-011)
 
-- **Decision**: One scheduled function (`defineFunction({ schedule: 'every 15m' })`, check exact
-  syntax in Gen 2 docs) running three idempotent jobs, all using `rules.ts`:
-  1. **Fines**: for each OPEN cycle past its deadline with `finesAppliedAt` unset, record one FINE
-     per short member with deterministic id `fine#{groupId}#{cycle}#{userId}` (a re-run cannot double
-     fine), recordedBy `system`, then set `finesAppliedAt`.
-  2. **Vote expiry**: OPEN proposals with `closesAt` ≤ now → REJECTED. (Early pass/fail is decided
-     inside `vote` itself, not here.)
-  3. **Quarterly review**: groups with unit-trust tracking and `lastReviewAt` > 90 days get
-     `reviewDue = true`, shown as a banner.
-- **Rationale**: 15 minutes is precise enough for weekly/fortnightly deadlines; deterministic
-  ids make every job safe to repeat. Lambda cost is negligible at pilot scale.
-- **Alternative**: EventBridge one-off schedules per cycle/proposal — exact timing, but many
-  resources to create/clean up.
+- **Decision**: `src/server.ts` exports `{ fetch, scheduled }`; `wrangler.jsonc` has
+  `"triggers": { "crons": ["*/15 * * * *"] }`. `scheduled` calls `runJobs(env, now)` in
+  `src/server/jobs.server.ts`, all idempotent, all using `rules.ts`:
+  1. **Fines**: OPEN cycles past deadline with `fines_applied_at IS NULL` and `late_fine > 0` →
+     one FINE per short member, id `fine#{groupId}#{cycle}#{userId}` (primary key ⇒ a re-run cannot
+     double fine), `recorded_by = 'system'`, then set `fines_applied_at` — one batch per cycle,
+     through the write guard.
+  2. **Vote expiry**: OPEN proposals with `closes_at ≤ now` → REJECTED.
+  3. **Invite expiry**: PENDING invites with `expires_at ≤ now` → EXPIRED.
+  4. **Quarterly review**: unit trust active and `last_review_at` > 90 days → `review_due = 1`.
+- **Local test**: `curl "http://localhost:5173/cdn-cgi/handler/scheduled?cron=*/15+*+*+*+*"`.
 
 ## R6. Export (FR-013)
 
@@ -79,24 +89,20 @@
 
 ## R7. Hosting & environments
 
-- **Decision**: Amplify Hosting connected to the Git repo; `main` = prod, feature branches
-  get their own backends; developers use `npx ampx sandbox`.
+- **Decision**: `wrangler deploy` from the repo (or Workers Builds connected to GitHub: `main` =
+  production, other branches = preview URLs). Local dev: `npm run dev` (Vite + Cloudflare plugin,
+  local D1/R2 under `.wrangler/`). Migrations: `wrangler d1 migrations apply groupsave --local`
+  / `--remote`. Secrets: `wrangler secret put PILOT_CREATORS`, `BETTER_AUTH_SECRET`, `RESEND_API_KEY`.
 
 ## R8. Receipt photos
 
-- **Decision**: Amplify Storage (S3), private bucket, keys `receipts/{groupId}/{entryId}.jpg`.
-  Clients have no direct storage access; the record-entry function (given
-  an IAM grant on `receipts/*` added in `amplify/backend.ts` — using storage `access` creates a
-  storage↔data stack cycle) issues a short-lived
-  presigned POST (`@aws-sdk/s3-presigned-post`, conditions: `content-length-range` 1–1,048,576,
-  `Content-Type: image/jpeg`) for the treasurer — a presigned PUT cannot enforce a size limit —
-  and presigned GETs for group members after checking membership.
-  The key is set on the entry at creation, so a photo cannot be swapped later. The phone shrinks
-  the photo first (canvas, max 1280 px, JPEG quality ~0.7, ≤ ~300 KB). No image library.
-- **Rationale**: Gen 2 storage rules support static Cognito groups and per-user paths, not
-  "members of the group named in the path", so per-group privacy goes through the function.
-- **Alternative**: `allow.authenticated` read with unguessable keys — rejected: receipts show
-  names and phone numbers.
+- **Decision**: R2 bucket bound as `RECEIPTS`, keys `receipts/{groupId}/{paymentOrEntryId}.jpg`.
+  Upload: `PUT /api/receipts/:id?groupId=` — server route checks session + TREASURER, refuses
+  `Content-Length` > 1,048,576 or non-`image/jpeg`, refuses if the key exists (a photo can't be
+  swapped), then `RECEIPTS.put`. View: `GET /api/receipts/:id?groupId=` — checks membership,
+  streams the object with `Cache-Control: private`. The phone shrinks photos first (canvas, max
+  1280 px, JPEG ~0.7, ≤ ~300 KB).
+- **Rationale**: Bindings make presigned URLs unnecessary; the Worker is the only path to R2.
 
 ## R9. Share to WhatsApp
 
@@ -110,13 +116,12 @@
 ## R10. English + Luganda
 
 - **Decision**: Two flat JSON dictionaries (`src/i18n/en.json`, `src/i18n/lg.json`, language code
-  `lg`) and a ~20-line `t(key, vars)` that falls back to English. Amplify UI sign-in screens get
-  Luganda via `I18n.putVocabulariesForLanguage('lg', …)` + `I18n.setLanguage`. Preference is
-  kept in localStorage before sign-in and in the Cognito standard `locale` attribute after, so it
-  follows the user across devices. Numbers always formatted as `UGX 50,000` with
+  `lg`) and a ~20-line `t(key, vars)` that falls back to English. The sign-in screen is our own
+  form, so it uses the same `t()`. Preference is kept in localStorage before sign-in and in a
+  `locale` column on the Better Auth `user` table after (`additionalFields`), so it follows the
+  user across devices. Numbers always formatted as `UGX 50,000` with
   `Intl.NumberFormat('en-UG')` (consistent in both languages); dates in `Africa/Kampala`.
-  The sign-in code email carries both languages in one message (check whether Cognito lets you
-  customise the passwordless OTP email; otherwise use a custom message trigger).
+  The sign-in code email carries both languages in one message (we write the email in `sendVerificationOTP`, so this is plain text formatting).
 - **Rationale**: Two languages don't justify an i18n library. A test asserts `lg.json` has every
   key in `en.json`.
 - **Risk**: translation quality — Luganda strings must be written/reviewed by a native speaker
@@ -124,39 +129,29 @@
 
 ## R11. Offline recording (FR-022)
 
-- **Decision**: Amplify Gen 2 has no built-in offline sync (DataStore was Gen 1), so:
-  - **App shell**: `vite-plugin-pwa` precaches the built app so it opens with no network.
-  - **Outbox**: every treasurer action (payment, entry, reverse, exit) goes into an IndexedDB outbox
-    (`idb-keyval`) *first*, then the outbox flushes immediately if online. One code path for
-    online and offline. Items: `{ id, groupId, op, args, photo?: Blob, recordedAt, status, error? }`.
-  - **Flush**: FIFO per group, one item at a time (so contributions reach the server before the
-    payout queued after them). Triggers: app start, `online` event, `visibilitychange` to
-    visible, and every 30 s while items are pending and online. Photo items: get presigned URL →
-    PUT → `recordEntry` with `receiptKey`; if the photo PUT fails 3 times, send the entry without
-    the photo and mark it so the treasurer knows.
-  - **Results**: success → remove from outbox. Network error → keep, retry. Business error
-    (DUPLICATE_TXN, PAYOUT_BLOCKED, FORBIDDEN, …) → status REJECTED, stays visible with the
-    translated reason until the treasurer dismisses it; later items in that group continue.
-  - **Retry safety**: entry `id` is generated at enqueue time, so a resend after a lost response
-    returns the existing entry (R4).
-  - **Offline reading**: after every successful load, the group's register is saved as a snapshot
-    in IndexedDB; offline, pages render from it with an "offline — last updated …" banner.
-- **Limit**: sync happens while the app is open (or reopened). Background Sync after the browser
-  is closed is not used: it would need auth tokens inside the service worker. SC-008 is measured
-  from when the app is open with a connection.
-- **Alternatives**: AppSync offline libraries / Gen 1 DataStore — not supported with Gen 2
-  Data; TanStack Query persisted mutations — workable but heavier and less explicit about
-  rejected items.
+- **Decision**:
+  - **Rendering**: TanStack Start SPA mode (`tanstackStart({ spa: { enabled: true } })`, router
+    `defaultSsr: false`): the Worker serves one prerendered shell for every page path, the app
+    renders in the browser, and server functions remain normal POSTs. So a cached shell is enough
+    to open any page offline.
+  - **App shell**: hand-written `public/sw.js` (~40 lines): navigations → network-first, falling
+    back to the cached shell; `/assets/*` (hashed, immutable) → cache-first, cached at runtime as
+    they load; `/_serverFn/*` and `/api/*` → never cached. No build-time precache list is needed,
+    so no PWA plugin (compatibility with Start's build is unverified).
+  - **Outbox** (unchanged, contracts/outbox.md): every treasurer action goes into IndexedDB first,
+    then flushes FIFO per group; business errors → REJECTED with reason; ids generated at
+    enqueue for retry safety.
+  - **Offline reading**: TanStack Query cache persisted to IndexedDB (`groupsave.cache`, 1 week).
+- **Limit**: sync happens while the app is open. Background Sync is not used (it would need the
+  session inside the service worker). SC-008 is measured from when the app is open with a connection.
 
 ## R12. Signed in while offline
 
-- **Decision**: Amplify Auth keeps tokens in local storage. Offline, if the access token has
-  expired, the app does not show the sign-in screen: it uses the cached user (`getCurrentUser`
-  result saved at last sign-in) to render the snapshot and accept outbox items. On reconnect the
-  refresh token (default 30 days) renews the session before flushing; if it has expired, the
-  user signs in again and the outbox is kept (it belongs to the device, keyed by user id).
-- **Rationale**: A treasurer at a meeting with no signal must not be blocked by an expired
-  1-hour token.
+- **Decision**: On sign-in the client stores `{ userId, email }` in localStorage. Offline, the
+  app trusts that cached user to render cached data and accept outbox items; nothing is sent.
+  On reconnect the outbox flush calls the server; a 401 means the 30-day session expired → show
+  the sign-in screen, keep the outbox (keyed by user id), resume after sign-in as the same user.
+- **Rationale**: A treasurer at a meeting with no signal must not be blocked by sign-in.
 
 ## R13. Device time on offline entries vs. automatic fines
 
@@ -195,13 +190,34 @@
 
 ## R16. Invites
 
-- **Decision**: `Invite` record with optional email and a random single-use token. Email invites
-  show in the app once that person signs in with that email; link invites (`/join/{id}?t=…`) are
-  shared by the treasurer on WhatsApp. 14-day expiry (scheduler marks EXPIRED). No invite email
-  in v1 (would need Amazon SES production access).
+- **Decision**: `invite` row with optional email and a random single-use token. Email invites
+  show on the invitee's home screen once they sign in with that email; link invites
+  (`/join/{id}?t=…`) are shared by the treasurer on WhatsApp. 14-day expiry (cron marks EXPIRED).
+  Because email-OTP sign-in auto-registers, an invitee just enters their email — no separate
+  sign-up step. Sending the invite itself by email is possible later through Resend; v1 shares
+  links.
 
 ## R17. Pilot list (FR-002b)
 
-- **Decision**: Amplify secret `PILOT_CREATORS` (comma-separated emails) read by `recordEntry`;
-  `createGroup` returns NOT_PILOT for anyone else. Set it with `npx ampx sandbox secret set PILOT_CREATORS`
-  in a sandbox and in the Amplify console (Secrets) for deployed branches; no app rebuild needed.
+- **Decision**: Worker secret `PILOT_CREATORS` (comma-separated emails), read as
+  `env.PILOT_CREATORS` in `createGroup`; anyone else gets NOT_PILOT. Set with
+  `wrangler secret put PILOT_CREATORS` (and `.dev.vars` locally). No rebuild needed.
+
+## R18. Data access
+
+- **Decision**: Plain SQL with D1 prepared statements; a short `db.server.ts` (`one<T>`, `all<T>`,
+  `guardedBatch`) and hand-written row types next to `rules.ts` types. Columns snake_case,
+  mapped to the camelCase shapes the UI already uses in one `toRow` per table.
+- **Rationale**: ~12 tables and simple queries; an ORM adds a dependency and a second schema
+  language. Migrations are plain `.sql` files applied by Wrangler.
+- **Alternative**: Drizzle — typed queries and generated migrations; worth it if the schema
+  churns or queries grow complex.
+
+## R19. Migration from the AWS build
+
+- **Decision**: No data migration: the Amplify sandbox holds test data only. Reuse unchanged:
+  `rules.ts` (+51 tests), `src/offline/outbox.ts`, `src/lib/*`, `src/i18n/*`, page components
+  (swap `useCall`/`useRegister` internals from Amplify client to server functions — same
+  signatures). Remove `amplify/`, `amplify_outputs.json`, `aws-amplify`, `@aws-amplify/*`,
+  `amplify.yml`. Tear down the Amplify sandbox and Hosting app after the Worker is live
+  (owner's decision).

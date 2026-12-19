@@ -1,13 +1,25 @@
-# Contract: Amplify Data custom mutations
+# Contract: server functions and routes
 
-Reads: generated `list*/get*` queries scoped by `allow.groupDefinedIn('groupId').to(['read'])`
-(Invite additionally readable by the invitee via owner auth on the `email` claim). Live updates
-via `observeQuery` if supported with dynamic group auth, otherwise 30 s polling (research R1).
-No generated create/update/delete is exposed to clients. All writes are these custom mutations,
-each `a.handler.function(recordEntry)`, `allow.authenticated()`. Errors are stable codes shown
-via `t('error.<CODE>')`.
+All in `src/server/actions.server.ts`, reached through one TanStack Start server function,
+`rpc` (`src/server/rpc.functions.ts`, `createServerFn({ method: 'POST' })`), called as
+`rpc({ data: { name, args } })`: one endpoint, one session check, one error mapping, and the
+client (`src/api.ts`) stays typed per action via `typeof actions`. Each action validates its own
+args; each starts with the session check (`UNAUTHENTICATED` → client shows sign-in)
+and `requireMember(groupId, roles?)` (research R1). Errors are thrown as `{ code }` and shown via
+`t('error.<CODE>')`; any other failure is logged and shown as `error.UNKNOWN`. Writes that touch a
+group go through the write guard (research R4) and may fail with `BUSY` after 3 retries
+(transient: the outbox retries it).
 
-| Mutation | Args | Who | Errors |
+**Reads**
+
+| Function | Args | Who | Returns |
+|---|---|---|---|
+| `getMyGroups` | — | signed-in user | groups I belong to (with my role) + PENDING invites for my email |
+| `getRegister` | groupId | member | group, constitution versions, memberships, cycles, ledger, invites (treasurer only), proposals, votes, withdrawal requests, approvals — polled every 30 s |
+
+**Writes**
+
+| Function | Args | Who | Errors |
 |---|---|---|---|
 | `createGroup` | name, constitution fields | signed-in user on pilot list (becomes TREASURER) | NOT_PILOT, VALIDATION |
 | `inviteMember` | groupId, role, email? | TREASURER | FORBIDDEN, ROLE_CONFLICT, TREASURER_LIMIT, GROUP_FULL → returns `{ id, link }` |
@@ -18,8 +30,6 @@ via `t('error.<CODE>')`.
 | `recordEntry` | id, groupId, type (PAYOUT, REFUND, WELFARE_OUT, WELFARE_COVER, UT_DEPOSIT, UT_WITHDRAWAL, UT_VALUATION), amount, recordedAt, userId?, cycleNumber?, paymentMethod?, transactionId?, receiptKey?, source?, refId? | TREASURER | FORBIDDEN, LOCKED, NOT_APPROVED, PAYOUT_BLOCKED, TXN_REQUIRED, DUPLICATE_TXN, CLOCK_INVALID |
 | `reverseEntry` | id, targetId (entry id or paymentId), reason, recordedAt | TREASURER | FORBIDDEN, ALREADY_REVERSED, CLOCK_INVALID |
 | `exitMember` | id, groupId, userId, recordedAt | TREASURER | FORBIDDEN |
-| `getReceiptUploadUrl` | groupId, paymentOrEntryId | TREASURER | FORBIDDEN → `{ key, url, fields }` presigned POST: 5 min, `Content-Type: image/jpeg`, content-length 1 B–1 MB |
-| `getReceiptUrl` | entryId | member of the group | FORBIDDEN, NOT_FOUND → `{ url }` presigned GET, 5 min |
 | `propose` | groupId, kind, payload | eligible member | LOCKED (invested % < 12 months) |
 | `vote` | proposalId, yes | member eligible at creation, once | ALREADY_VOTED, CLOSED, NOT_ELIGIBLE → proposal with updated status |
 | `requestWithdrawal` | groupId, amount, reason | TREASURER | LOCKED, VALIDATION (more than the last statement value) |
@@ -32,9 +42,18 @@ remainder → OVERPAYMENT (nothing saved). Part ids `{paymentId}#n`. TxnRef is c
 (research R4). If the payment has `recordedAt ≤ deadline` and makes an already-fined member fully
 paid, a system REVERSAL of that fine is added.
 
-**Receipt flow**: `getReceiptUploadUrl` → resize on phone → multipart POST to `url` with `fields` →
-`recordPayment`/`recordEntry` with `receiptKey` (must equal `receipts/{groupId}/{id}.jpg`). Upload
-failure → saved without photo.
+**Receipt routes** (`src/routes/api.receipts.$id.ts`, research R8):
+
+| Route | Who | Behaviour |
+|---|---|---|
+| `PUT /api/receipts/:id?groupId=` body = JPEG | TREASURER | 413 if > 1 MB, 415 if not `image/jpeg`, 409 if the key exists → 201 `{ key }` |
+| `GET /api/receipts/:id?groupId=` | member | 404 / 403 / the image, `Cache-Control: private, max-age=300` |
+
+Flow: resize on phone → PUT → `recordPayment`/`recordEntry` with `receiptKey` (must equal
+`receipts/{groupId}/{id}.jpg` and exist in R2). Upload failure → saved without photo.
+
+**Auth route**: `src/routes/api.auth.$.ts` passes GET/POST to Better Auth (`/api/auth/*`), used
+by the client's `sendVerificationOtp` and `signIn.emailOtp`.
 
 **Rotation end**: recording the last PAYOUT of a rotation increments `rotationsCompleted`, sets
 EXITING members to EXITED and leaves "refund due" for pre-payout exits until a REFUND is recorded.
@@ -53,11 +72,11 @@ payout deposits come from `recordPayment` and from a PAYOUT whose recipient has 
 UT_VALUATION (amount ≥ 0, no method) resets the quarterly review. UT_WITHDRAWAL needs `refId` = an
 APPROVED WithdrawalRequest. WELFARE_COVER and UT_VALUATION take no payment method.
 
-**Client-only**: language (`updateUserAttributes({ locale })`), WhatsApp share, CSV export.
+**Also**: `setLocale(locale)` (signed-in user, own row). **Client-only**: WhatsApp share, CSV export.
 
-## Scheduler (no client API)
+## Cron jobs (no client API)
 
-`scheduler`, every 15 minutes, IAM data access, idempotent jobs:
+`scheduled` handler in `src/server.ts` → `runJobs(env, now)`, Cron `*/15 * * * *`, idempotent:
 
 | Job | Selects | Writes |
 |---|---|---|

@@ -1,21 +1,25 @@
 # Data Model: Group Savings Register
 
-All amounts are integer UGX. Timestamps ISO-8601 UTC (shown in Africa/Kampala). Every group model
-has `groupId` and is readable only by members of that group (Cognito group = `groupId`). Only the
-`recordEntry` function (user actions) and the `scheduler` function (fines, fine reversals,
-vote expiry, review flags) write.
+D1 (SQLite) tables, snake_case columns (`groupId` below = `group_id`). All amounts are INTEGER
+UGX. Timestamps ISO-8601 UTC text (shown in Africa/Kampala). Every group table has `group_id`
+and is read only through server functions that first check membership (research R1). Only
+server functions in `src/server/actions.ts` (user actions) and the cron job
+`src/server/jobs.ts` (fines, fine reversals, vote/invite expiry, review flags) write. Users,
+sessions and verification codes are Better Auth's own tables (`user`, `session`, `account`,
+`verification`); `user.id` is the `userId` used everywhere below.
 
 ## SavingsGroup
 | Field | Type | Rules |
 |---|---|---|
-| id | ID | also the Cognito group name |
+| id | TEXT PK | UUID |
 | name | string | required |
 | phase | FOUNDATION / SAFETY_NET / CONTROLLED_GROWTH | derived by gates, stored for display |
 | startedAt | datetime | 12-month gate |
 | constitutionVersion | int | current version |
 | rotationsCompleted | int | ≥1 unlocks SAFETY_NET |
 | lastReviewAt | datetime? | set by the first unit-trust deposit, then by every UT_VALUATION |
-| reviewDue | bool | set by scheduler when > 90 days |
+| reviewDue | bool | set by the cron job when > 90 days |
+| writeSeq | int | write guard counter (research R4), starts at 0 |
 
 Members (ACTIVE + EXITING): 2–30 (FR-002a). Creating a group requires the creator's email on the
 pilot list (FR-002b).
@@ -30,9 +34,9 @@ creates version+1.
 ## Invite
 | Field | Type | Rules |
 |---|---|---|
-| id | ID | |
-| groupId | ID | |
-| email | string? | set → only a user signed in with this email can accept; readable by that user (owner auth on `email` claim) |
+| id | TEXT PK | |
+| groupId | TEXT | |
+| email | string? | set → only a user signed in with this email can accept; listed on that user's home screen |
 | token | string | random, single use; in invite link `/join/{id}?t={token}` |
 | role | MEMBER / TREASURER / SIGNATORY | role rules apply on accept |
 | status | PENDING / ACCEPTED / EXPIRED | |
@@ -99,14 +103,26 @@ floor(paidThisCycle × investedPercent / 100) (computed cumulatively — no roun
 | UT_VALUATION | none | statement value |
 | REVERSAL | — | cancels `reversesId` (a payment's parts are reversed together) |
 
-## TxnRef (function-only uniqueness marker)
-`id = "{groupId}#{paymentMethod}#{transactionId}"`, `groupId`, `paymentId`. Created before the payment's
-entries; deleted when that payment is reversed. Gen 2 requires model-level auth, so it is
-readable by the group (it holds nothing the ledger doesn't already show); only the function writes.
+## txn_ref (transaction-ID uniqueness)
+`group_id, payment_method, transaction_id, payment_id` with `UNIQUE (group_id, payment_method,
+transaction_id)`. Inserted in the same batch as the payment's parts; deleted in the same batch
+as that payment's REVERSAL (the ledger itself is never changed).
+
+## group_write (write guard, research R4)
+`group_id, seq` PRIMARY KEY `(group_id, seq)`. Every write batch inserts `writeSeq + 1` first; a
+concurrent writer that read the same `writeSeq` fails the key and its whole batch rolls back.
+Ceiling: one row per write; prune rows older than 90 days in the cron job if it ever matters.
+
+## Keys and constraints (replace the old function checks)
+- `ledger_entry.id` PRIMARY KEY (client UUID / `{paymentId}#n` / `fine#…`) → retries are no-ops.
+- `vote` PRIMARY KEY `(proposal_id, user_id)`; `approval` PRIMARY KEY `(request_id, signatory_user_id)`.
+- `membership` PRIMARY KEY `(group_id, user_id)`; `constitution_version` PRIMARY KEY `(group_id, version)`;
+  `cycle` PRIMARY KEY `(group_id, number)`.
+- Indexes: every table on `group_id`; `ledger_entry (group_id, cycle_number)`; `invite (email)`.
 
 ## Language
-No `UserProfile` model: the language is the Cognito `locale` attribute (and `localStorage`
-before sign-in); the display name lives on each `Membership`.
+No profile table: the language is a `locale` column on Better Auth's `user` table
+(`additionalFields`) and `localStorage` before sign-in; the display name lives on each `membership`.
 
 ## Derived values (pure functions in `rules.ts`, reversed entries excluded)
 - `paidThisCycle(m) = Σ CONTRIBUTION + Σ UT_DEPOSIT(source=CONTRIBUTION) + Σ WELFARE_COVER` (m, cycle)
@@ -146,4 +162,4 @@ synced late").
 
 ## Client-only (IndexedDB)
 - **Outbox item**: see contracts/outbox.md.
-- **Snapshot**: last loaded register per group + `loadedAt` for offline reading.
+- **Query cache**: TanStack Query's persisted cache (register per group, my groups) for offline reading.
