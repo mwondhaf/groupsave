@@ -9,7 +9,7 @@
   "d1_databases": [{ "binding": "DB", "database_name": "groupsave", "database_id": "f8f50526-254b-4d6c-956a-92da1e01a98a", "migrations_dir": "migrations" }],
   "r2_buckets": [{ "binding": "RECEIPTS", "bucket_name": "groupsave-receipts" }],
   "triggers": { "crons": ["*/15 * * * *"] },
-  "vars": { "EMAIL_FROM": "GroupSave <onboarding@resend.dev>", "BETTER_AUTH_URL": "https://groupsave.boxkubox.workers.dev" },
+  "vars": { "EMAIL_FROM": "GroupSave <noreply@boxkubox.com>", "BETTER_AUTH_URL": "https://groupsave.boxkubox.workers.dev" },
   "observability": { "enabled": true, "head_sampling_rate": 1 },
   "upload_source_maps": true
 }
