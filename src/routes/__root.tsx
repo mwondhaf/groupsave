@@ -1,6 +1,6 @@
 // App shell: email-code sign-in, language switch, online indicator, offline cache and outbox.
 import { useEffect, useState, useSyncExternalStore, type FormEvent, type ReactNode } from 'react'
-import { createRootRoute, HeadContent, Link, Outlet, Scripts } from '@tanstack/react-router'
+import { createRootRoute, HeadContent, Link, Outlet, Scripts, useRouterState } from '@tanstack/react-router'
 import { PersistQueryClientProvider } from '@tanstack/react-query-persist-client'
 import { authClient, cachedUser, cacheUser, UserContext, type CachedUser } from '../authClient'
 import { call, clearCache, currentUserId, persistOptions, queryClient, send, uploadPhoto } from '../api'
@@ -79,6 +79,8 @@ function Gate() {
   const [lang, setLang] = useState<Lang>(getLanguage())
   const [user, setUser] = useState<CachedUser | null>(null)
   useEffect(() => setUser(cachedUser()), [])
+  // The guide is public: someone thinking of joining can read it before signing in.
+  const publicPage = useRouterState({ select: (st) => st.location.pathname.startsWith('/guide') })
 
   useEffect(() => {
     if (session.isPending) return
@@ -111,7 +113,7 @@ function Gate() {
     await authClient.signOut()
   }
 
-  if (!user && session.isPending) return <p className="px-6 pt-16 text-muted-foreground">{t('app.loading')}</p>
+  if (!user && session.isPending && !publicPage) return <p className="px-6 pt-16 text-muted-foreground">{t('app.loading')}</p>
   return (
     <div key={lang} className="mx-auto flex w-full max-w-[640px] flex-col gap-6 px-5 pt-8 pb-16">
       <header className="flex items-center justify-between gap-4">
@@ -135,6 +137,8 @@ function Gate() {
         <UserContext.Provider value={user.id}>
           <Outlet />
         </UserContext.Provider>
+      ) : publicPage ? (
+        <Outlet />
       ) : (
         <SignIn online={online} onDone={() => void session.refetch()} />
       )}
@@ -224,6 +228,7 @@ function SignIn({ online, onDone }: { online: boolean; onDone: () => void }) {
           </div>
         </FieldGroup>
       </form>
+      <Link to="/guide" className="text-sm text-primary">{t('guide.read')} →</Link>
     </main>
   )
 }

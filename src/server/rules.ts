@@ -236,6 +236,17 @@ export function nextRecipient(payoutOrder: string[], members: Member[], alreadyR
   return payoutOrder.find((u) => byId.get(u)?.status === 'ACTIVE' && !alreadyReceived.has(u)) ?? null
 }
 
+/** Readmitting: someone still leaving just stays; someone who left rejoins at the next round. */
+export const readmitStatus = (status: string): MemberStatus | null =>
+  status === 'EXITING' ? 'ACTIVE' : status === 'EXITED' ? 'WAITING' : null
+
+/** Two members swap their payout turns. */
+export const swapOrder = (order: string[], a: string, b: string): string[] =>
+  order.map((u) => (u === a ? b : u === b ? a : u))
+
+/** Started = a cycle is open, or at least one round has finished (between rounds no cycle is open). */
+export const hasStarted = (g: { currentCycle: number | null; rotationsCompleted: number }) => g.currentCycle != null || g.rotationsCompleted > 0
+
 /** FR-016: exiting after receiving the pot → keeps paying (EXITING); before → EXITED now, refund due later. */
 export const exitStatus = (hasReceived: boolean): MemberStatus => (hasReceived ? 'EXITING' : 'EXITED')
 

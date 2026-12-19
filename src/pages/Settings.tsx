@@ -8,10 +8,13 @@ import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { Textarea } from '@/components/ui/textarea'
 import { Link } from '@tanstack/react-router'
 import { useState, type FormEvent } from 'react'
-import { errorText, useCall, useRegister } from '../api'
+import { errorText, useCall, useRegister, type Register } from '../api'
 import { shareToWhatsApp } from '../lib/share'
+import { hasStarted } from '../server/rules'
+import { payloadOf } from './Votes'
 import { t } from '../i18n'
 import GroupNav from './GroupNav'
+import { STANDARD_GUIDE } from './Guide'
 
 const ROLES = ['MEMBER', 'TREASURER', 'SIGNATORY']
 
@@ -21,6 +24,9 @@ export default function Settings({ groupId, userId }: { groupId: string; userId:
   const [link, setLink] = useState<string>()
   const [copied, setCopied] = useState(false)
   const [saved, setSaved] = useState(false)
+  const [guideSaved, setGuideSaved] = useState(false)
+  const [guideText, setGuideText] = useState<string>()
+  const [editing, setEditing] = useState<string>() // member whose name/phone form is open
 
   if (!reg) return <p>{loadError ?? t('app.loading')}</p>
   const { group, members } = reg
@@ -32,12 +38,19 @@ export default function Settings({ groupId, userId }: { groupId: string; userId:
       </main>
     )
   }
-  const started = !!group.currentCycle
+  const started = hasStarted(group)
+  const betweenRounds = started && !group.currentCycle
+  const guideUrl = `${location.origin}/guide/${groupId}`
+  const guideValue = guideText ?? group.guide ?? STANDARD_GUIDE
 
   function saveInstructions(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
     const text = String(new FormData(e.currentTarget).get('instructions') ?? '')
     action.mutate({ name: 'setPaymentInstructions', args: { groupId, text } }, { onSuccess: () => setSaved(true) })
+  }
+
+  function saveGuide(text: string) {
+    action.mutate({ name: 'setGuide', args: { groupId, text } }, { onSuccess: () => setGuideSaved(true) })
   }
 
   function addMember(e: FormEvent<HTMLFormElement>) {
@@ -97,6 +110,30 @@ export default function Settings({ groupId, userId }: { groupId: string; userId:
 
       <Card>
         <CardHeader>
+          <CardTitle className="font-serif text-xl font-normal">{t('guide.title')}</CardTitle>
+          <CardDescription>{t('settings.guideHint')}</CardDescription>
+        </CardHeader>
+        <CardContent className="flex flex-col gap-3">
+          <Textarea
+            aria-label={t('guide.title')}
+            rows={10}
+            maxLength={20000}
+            className="font-mono text-xs"
+            value={guideValue}
+            onChange={(e) => { setGuideText(e.target.value); setGuideSaved(false) }}
+          />
+          <div className="flex flex-wrap items-center gap-2">
+            <Button disabled={action.isPending} onClick={() => saveGuide(guideValue === STANDARD_GUIDE ? '' : guideValue)}>{t('settings.saveGuide')}</Button>
+            <Link to="/guide/$groupId" params={{ groupId }} className={buttonVariants({ variant: 'secondary' })}>{t('settings.guideOpen')}</Link>
+            <Button variant="ghost" onClick={() => void shareToWhatsApp(t('settings.guideMessage', { group: group.name, link: guideUrl }))}>{t('settings.sendWhatsApp')}</Button>
+            {group.guide && <Button variant="ghost" disabled={action.isPending} onClick={() => { setGuideText(STANDARD_GUIDE); saveGuide('') }}>{t('settings.guideReset')}</Button>}
+            {guideSaved && <span className="text-sm text-muted-foreground" role="status">{t('settings.guideSaved')}</span>}
+          </div>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
           <CardTitle className="font-serif text-xl font-normal">{t('settings.addTitle')}</CardTitle>
           <CardDescription>{t('settings.addHint')}</CardDescription>
         </CardHeader>
@@ -143,7 +180,7 @@ export default function Settings({ groupId, userId }: { groupId: string; userId:
               <span className="text-muted-foreground">{t('rules.inviteLink')}</span>
               <code className="break-all">{link}</code>
               <div className="flex flex-wrap gap-2">
-                <Button variant="secondary" onClick={() => void shareToWhatsApp(t('settings.inviteMessage', { group: group.name, link }))}>{t('settings.sendWhatsApp')}</Button>
+                <Button variant="secondary" onClick={() => void shareToWhatsApp(t('settings.inviteMessage', { group: group.name, link, guide: guideUrl }))}>{t('settings.sendWhatsApp')}</Button>
                 {/* The clipboard API needs https or localhost; on plain http the link can still be selected. */}
                 {navigator.clipboard && (
                   <Button variant="ghost" onClick={() => navigator.clipboard.writeText(link).then(() => setCopied(true))}>
@@ -159,28 +196,80 @@ export default function Settings({ groupId, userId }: { groupId: string; userId:
       <Card className="gap-0 pb-0">
         <CardHeader className="pb-2">
           <CardTitle className="font-serif text-xl font-normal">{t('settings.roles')}</CardTitle>
-          <CardDescription>{started ? t('settings.rolesLocked') : t('settings.rolesHint')}</CardDescription>
+          <CardDescription>{started ? t('settings.rolesVote') : t('settings.rolesHint')}</CardDescription>
         </CardHeader>
-        {members.map((m) => (
-          <div key={m.userId} className="flex items-center justify-between gap-2 border-t border-border/60 px-4 py-2.5">
-            <span className="flex min-w-0 flex-col">
-              <span className="truncate font-serif text-lg">{m.displayName}</span>
-              {!m.email && (
-                <span className="text-xs text-muted-foreground">
-                  {t('settings.noApp')}{m.phone && <> · <a href={`tel:${m.phone.replace(/\s/g, '')}`} className="text-primary">{m.phone}</a></>}
-                </span>
+        {members.map((m) => {
+          const roleVote = reg.proposals.find((p) => p.kind === 'ROLE_CHANGE' && p.status === 'OPEN' && payloadOf(p).userId === m.userId)
+          return (
+            <div key={m.userId} className="flex flex-col gap-2 border-t border-border/60 px-4 py-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <button type="button" className="flex min-w-0 flex-col text-left" onClick={() => setEditing(editing === m.userId ? undefined : m.userId)} aria-expanded={editing === m.userId}>
+                  <span className="truncate font-serif text-lg underline-offset-4 hover:underline">{m.displayName}</span>
+                  <span className="text-xs text-muted-foreground">
+                    {[!m.email && t('settings.noApp'), m.phone, m.status !== 'ACTIVE' && t(`status.${m.status}`)].filter(Boolean).join(' · ')}
+                  </span>
+                </button>
+                {roleVote ? (
+                  <Link to="/g/$groupId/votes" params={{ groupId }} className="shrink-0 text-xs text-primary">{t('settings.roleVoteOpen', { role: t(`role.${payloadOf(roleVote).role}`) })}</Link>
+                ) : !m.email || m.status === 'EXITED' ? (
+                  <span className="text-sm text-muted-foreground">{t(`role.${m.role}`)}</span>
+                ) : (
+                  <NativeSelect size="sm" aria-label={t('settings.roleFor', { name: m.displayName })} value={m.role} disabled={action.isPending} onChange={(e) => {
+                    const role = e.target.value
+                    if (role === m.role) return
+                    if (!started) return action.mutate({ name: 'assignRole', args: { groupId, userId: m.userId, role } })
+                    // After the start a role changes by members' vote (FR-010a).
+                    if (confirm(t('settings.roleVoteConfirm', { name: m.displayName, role: t(`role.${role}`) }))) {
+                      action.mutate({ name: 'propose', args: { groupId, kind: 'ROLE_CHANGE', payload: JSON.stringify({ userId: m.userId, role }) } })
+                    } else {
+                      e.target.value = m.role
+                    }
+                  }}>
+                    {ROLES.map((r) => <NativeSelectOption key={r} value={r}>{t(`role.${r}`)}</NativeSelectOption>)}
+                  </NativeSelect>
+                )}
+              </div>
+              {editing === m.userId && (
+                <form onSubmit={(e) => {
+                  e.preventDefault()
+                  const f = new FormData(e.currentTarget)
+                  action.mutate({ name: 'updateMember', args: { groupId, userId: m.userId, displayName: String(f.get('displayName') ?? ''), phone: String(f.get('phone') ?? '') } }, { onSuccess: () => setEditing(undefined) })
+                }}>
+                  <FieldGroup className="gap-3">
+                    <Field>
+                      <FieldLabel htmlFor={`name-${m.userId}`}>{t('settings.addName')}</FieldLabel>
+                      <Input id={`name-${m.userId}`} name="displayName" required maxLength={60} defaultValue={m.displayName} />
+                    </Field>
+                    <Field>
+                      <FieldLabel htmlFor={`phone-${m.userId}`}>{t('settings.addPhone')}</FieldLabel>
+                      <Input id={`phone-${m.userId}`} name="phone" type="tel" inputMode="tel" maxLength={20} defaultValue={m.phone ?? ''} />
+                    </Field>
+                    <div className="flex gap-2">
+                      <Button type="submit" disabled={action.isPending}>{t('form.save')}</Button>
+                      <Button type="button" variant="ghost" onClick={() => setEditing(undefined)}>{t('form.cancel')}</Button>
+                    </div>
+                  </FieldGroup>
+                </form>
               )}
-            </span>
-            {started || !m.email ? (
-              <span className="text-sm text-muted-foreground">{t(`role.${m.role}`)}</span>
-            ) : (
-              <NativeSelect size="sm" aria-label={t('settings.roleFor', { name: m.displayName })} value={m.role} onChange={(e) => action.mutate({ name: 'assignRole', args: { groupId, userId: m.userId, role: e.target.value } })}>
-                {ROLES.map((r) => <NativeSelectOption key={r} value={r}>{t(`role.${r}`)}</NativeSelectOption>)}
-              </NativeSelect>
-            )}
-          </div>
-        ))}
+            </div>
+          )
+        })}
       </Card>
+
+      {group.currentCycle && <PayoutOrder groupId={groupId} reg={reg} busy={action.isPending} onSwap={(a, b) => action.mutate({ name: 'swapTurns', args: { groupId, a, b } })} />}
+
+      {betweenRounds && (
+        <Card>
+          <CardHeader>
+            <CardTitle className="font-serif text-xl font-normal">{t('settings.nextRound')}</CardTitle>
+            <CardDescription>{t('settings.nextRoundHint', { n: group.rotationsCompleted })}</CardDescription>
+          </CardHeader>
+          <CardContent className="flex flex-wrap gap-2">
+            <Button disabled={action.isPending} onClick={() => action.mutate({ name: 'startNextRound', args: { groupId, redraw: false } })}>{t('settings.sameOrder')}</Button>
+            <Button variant="secondary" disabled={action.isPending} onClick={() => action.mutate({ name: 'startNextRound', args: { groupId, redraw: true } })}>{t('settings.redraw')}</Button>
+          </CardContent>
+        </Card>
+      )}
 
       <Card>
         <CardHeader>
@@ -196,5 +285,50 @@ export default function Settings({ groupId, userId }: { groupId: string; userId:
         </CardContent>
       </Card>
     </main>
+  )
+}
+
+/** This round's order: who has collected, who collects now, and swapping two upcoming turns. */
+function PayoutOrder({ reg, busy, onSwap }: { groupId: string; reg: Register; busy: boolean; onSwap: (a: string, b: string) => void }) {
+  const { group, constitution: c, members, cycles } = reg
+  const name = (id: string) => members.find((m) => m.userId === id)?.displayName ?? '?'
+  const thisRound = cycles.filter((x) => x.rotation === group.rotation)
+  const collected = new Set(thisRound.filter((x) => x.status === 'COMPLETE').map((x) => x.recipientUserId))
+  const now = thisRound.find((x) => x.number === group.currentCycle)?.recipientUserId
+  const order = ((c.payoutOrder ?? []).filter(Boolean) as string[]).filter((u) => members.find((m) => m.userId === u)?.status === 'ACTIVE' || collected.has(u))
+  const upcoming = order.filter((u) => !collected.has(u) && members.find((m) => m.userId === u)?.status === 'ACTIVE')
+  const [a, setA] = useState('')
+  const [b, setB] = useState('')
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="font-serif text-xl font-normal">{t('rules.payoutOrder')}</CardTitle>
+        <CardDescription>{t('settings.swapHint')}</CardDescription>
+      </CardHeader>
+      <CardContent className="flex flex-col gap-4">
+        <ol className="flex flex-col gap-1">
+          {order.map((u, i) => (
+            <li key={u} className="flex items-center justify-between gap-2 text-sm">
+              <span className={collected.has(u) ? 'text-muted-foreground line-through' : undefined}>{i + 1}. {name(u)}</span>
+              <span className="text-xs text-muted-foreground">{collected.has(u) ? t('settings.collected') : u === now ? t('settings.collectsNow') : ''}</span>
+            </li>
+          ))}
+        </ol>
+        {upcoming.length > 1 && (
+          <div className="flex flex-wrap items-end gap-2">
+            {[[a, setA, 'settings.swapA'], [b, setB, 'settings.swapB']].map(([v, set, label]) => (
+              <Field key={label as string} className="min-w-36 flex-1">
+                <FieldLabel>{t(label as string)}</FieldLabel>
+                <NativeSelect size="sm" className="w-full" value={v as string} onChange={(e) => (set as (x: string) => void)(e.target.value)}>
+                  <NativeSelectOption value="">—</NativeSelectOption>
+                  {upcoming.map((u) => <NativeSelectOption key={u} value={u}>{name(u)}</NativeSelectOption>)}
+                </NativeSelect>
+              </Field>
+            ))}
+            <Button variant="secondary" disabled={busy || !a || !b || a === b} onClick={() => { onSwap(a, b); setA(''); setB('') }}>{t('settings.swap')}</Button>
+          </div>
+        )}
+      </CardContent>
+    </Card>
   )
 }

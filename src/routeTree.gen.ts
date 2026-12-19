@@ -10,6 +10,8 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as GuideIndexRouteImport } from './routes/guide.index'
+import { Route as GuideGroupIdRouteImport } from './routes/guide.$groupId'
 import { Route as JoinInviteIdRouteImport } from './routes/join.$inviteId'
 import { Route as ApiAuthSplatRouteImport } from './routes/api.auth.$'
 import { Route as ApiReceiptsIdRouteImport } from './routes/api.receipts.$id'
@@ -25,6 +27,16 @@ import { Route as GGroupIdMUserIdRouteImport } from './routes/g.$groupId.m.$user
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const GuideIndexRoute = GuideIndexRouteImport.update({
+  id: '/guide/',
+  path: '/guide/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const GuideGroupIdRoute = GuideGroupIdRouteImport.update({
+  id: '/guide/$groupId',
+  path: '/guide/$groupId',
   getParentRoute: () => rootRouteImport,
 } as any)
 const JoinInviteIdRoute = JoinInviteIdRouteImport.update({
@@ -85,7 +97,9 @@ const GGroupIdMUserIdRoute = GGroupIdMUserIdRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/guide/$groupId': typeof GuideGroupIdRoute
   '/join/$inviteId': typeof JoinInviteIdRoute
+  '/guide/': typeof GuideIndexRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/receipts/$id': typeof ApiReceiptsIdRoute
   '/g/$groupId/history': typeof GGroupIdHistoryRoute
@@ -99,7 +113,9 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/guide/$groupId': typeof GuideGroupIdRoute
   '/join/$inviteId': typeof JoinInviteIdRoute
+  '/guide': typeof GuideIndexRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/receipts/$id': typeof ApiReceiptsIdRoute
   '/g/$groupId/history': typeof GGroupIdHistoryRoute
@@ -114,7 +130,9 @@ export interface FileRoutesByTo {
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/guide/$groupId': typeof GuideGroupIdRoute
   '/join/$inviteId': typeof JoinInviteIdRoute
+  '/guide/': typeof GuideIndexRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/receipts/$id': typeof ApiReceiptsIdRoute
   '/g/$groupId/history': typeof GGroupIdHistoryRoute
@@ -130,7 +148,9 @@ export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/guide/$groupId'
     | '/join/$inviteId'
+    | '/guide/'
     | '/api/auth/$'
     | '/api/receipts/$id'
     | '/g/$groupId/history'
@@ -144,7 +164,9 @@ export interface FileRouteTypes {
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
+    | '/guide/$groupId'
     | '/join/$inviteId'
+    | '/guide'
     | '/api/auth/$'
     | '/api/receipts/$id'
     | '/g/$groupId/history'
@@ -158,7 +180,9 @@ export interface FileRouteTypes {
   id:
     | '__root__'
     | '/'
+    | '/guide/$groupId'
     | '/join/$inviteId'
+    | '/guide/'
     | '/api/auth/$'
     | '/api/receipts/$id'
     | '/g/$groupId/history'
@@ -173,7 +197,9 @@ export interface FileRouteTypes {
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  GuideGroupIdRoute: typeof GuideGroupIdRoute
   JoinInviteIdRoute: typeof JoinInviteIdRoute
+  GuideIndexRoute: typeof GuideIndexRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
   ApiReceiptsIdRoute: typeof ApiReceiptsIdRoute
   GGroupIdHistoryRoute: typeof GGroupIdHistoryRoute
@@ -193,6 +219,20 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof IndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/guide/': {
+      id: '/guide/'
+      path: '/guide'
+      fullPath: '/guide/'
+      preLoaderRoute: typeof GuideIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/guide/$groupId': {
+      id: '/guide/$groupId'
+      path: '/guide/$groupId'
+      fullPath: '/guide/$groupId'
+      preLoaderRoute: typeof GuideGroupIdRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/join/$inviteId': {
@@ -277,7 +317,9 @@ declare module '@tanstack/react-router' {
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  GuideGroupIdRoute: GuideGroupIdRoute,
   JoinInviteIdRoute: JoinInviteIdRoute,
+  GuideIndexRoute: GuideIndexRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,
   ApiReceiptsIdRoute: ApiReceiptsIdRoute,
   GGroupIdHistoryRoute: GGroupIdHistoryRoute,

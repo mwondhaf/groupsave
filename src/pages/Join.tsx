@@ -1,6 +1,6 @@
 // Accept an invite from a link: /join/<inviteId>?t=<token> (T030).
 import type { FormEvent } from 'react'
-import { useNavigate } from '@tanstack/react-router'
+import { Link, useNavigate } from '@tanstack/react-router'
 import { errorText, useCall } from '../api'
 import { t } from '../i18n'
 import { Alert, AlertDescription } from '@/components/ui/alert'
@@ -34,6 +34,7 @@ export default function Join({ inviteId, token }: { inviteId: string; token: str
           <Button type="submit" size="lg" className="min-h-11" disabled={accept.isPending}>{accept.isPending ? t('join.done') : t('join.button')}</Button>
         </FieldGroup>
       </form>
+      <Link to="/guide" className="text-sm text-primary">{t('guide.read')} →</Link>
     </main>
   )
 }

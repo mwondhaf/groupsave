@@ -7,7 +7,7 @@ import { Card, CardContent } from '@/components/ui/card'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import { Bars } from '@/components/charts'
-import { ChevronDownIcon, ChevronRightIcon, EllipsisIcon, ImageIcon, Share2Icon, Undo2Icon, WalletIcon } from 'lucide-react'
+import { BookOpenIcon, ChevronDownIcon, ChevronRightIcon, EllipsisIcon, ImageIcon, Share2Icon, Undo2Icon, WalletIcon } from 'lucide-react'
 import { Field, FieldGroup, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
@@ -45,8 +45,10 @@ function memberRows(reg: Reg): Row[] {
 
 export default function Register({ groupId, userId }: { groupId: string; userId: string }) {
   const { reg, offlineSince, outbox, error: loadError } = useRegister(groupId)
-  const [paying, setPaying] = useState<string>() // member userId the payment form is open for
+  const [paying, setPaying] = useState<{ userId: string; refund?: boolean }>() // the payment or refund form that is open
   const [leaving, setLeaving] = useState<Row | null>(null)
+  const [readmitting, setReadmitting] = useState<Row | null>(null)
+  const call = useCall(groupId)
   const [error, setError] = useState<string>()
   const [allPayments, setAllPayments] = useState(false)
 
@@ -67,18 +69,11 @@ export default function Register({ groupId, userId }: { groupId: string; userId:
     await queueWrite(groupId, op, args, photo)
   }
 
-  async function submitPayment(e: FormEvent<HTMLFormElement>, m: Row) {
+  async function submitPayment(e: FormEvent<HTMLFormElement>, m: Row, refund: boolean) {
     e.preventDefault()
-    const f = new FormData(e.currentTarget)
-    const method = String(f.get('method'))
-    const file = f.get('photo')
-    const photo = file instanceof File && file.size ? await resizeImage(file) : undefined
-    await queue('recordPayment', {
-      userId: m.userId,
-      amount: Number(f.get('amount')),
-      paymentMethod: method,
-      transactionId: String(f.get('txn') ?? '').trim() || undefined,
-    }, photo)
+    const money = await readMoney(e.currentTarget)
+    if (refund) await queue('recordEntry', { type: 'REFUND', userId: m.userId, ...money.args }, money.photo)
+    else await queue('recordPayment', { userId: m.userId, ...money.args }, money.photo)
     setPaying(undefined)
   }
 
@@ -121,10 +116,19 @@ export default function Register({ groupId, userId }: { groupId: string; userId:
       <GroupNav groupId={groupId} />
       <h1 className="font-serif text-3xl tracking-tight text-balance">{group.name}</h1>
       {offlineSince && <Alert><AlertDescription>{t('app.offline', { time: formatDate(offlineSince) })}</AlertDescription></Alert>}
-      {(error || loadError) && <Alert variant="destructive"><AlertDescription>{error ?? loadError}</AlertDescription></Alert>}
+      {(error || loadError || call.error) && <Alert variant="destructive"><AlertDescription>{error ?? loadError ?? errorText(call.error)}</AlertDescription></Alert>}
 
       {!cycle ? (
-        <p>{t('reg.noCycle')} <Link to="/g/$groupId/rules" params={{ groupId }}>{t('rules.title')}</Link></p>
+        group.rotationsCompleted > 0 ? (
+          <Alert>
+            <AlertDescription className="flex flex-col gap-1">
+              {t('reg.roundOver', { n: group.rotationsCompleted })}
+              {treasurer && <Link to="/g/$groupId/settings" params={{ groupId }} className="text-primary">{t('reg.startRound')} →</Link>}
+            </AlertDescription>
+          </Alert>
+        ) : (
+          <p>{t('reg.noCycle')} <Link to="/g/$groupId/rules" params={{ groupId }}>{t('rules.title')}</Link></p>
+        )
       ) : (
         <>
           <Card>
@@ -163,6 +167,9 @@ export default function Register({ groupId, userId }: { groupId: string; userId:
           </Card>
           {meRow && <Standing groupId={groupId} row={meRow} />}
           <HowToPay groupId={groupId} text={group.paymentInstructions} open={!!meRow && meRow.total > 0} treasurer={treasurer} />
+          <Link to="/guide/$groupId" params={{ groupId }} className="inline-flex items-center gap-2 self-start text-xs tracking-wide text-primary uppercase">
+            <BookOpenIcon className="size-4" />{t('guide.title')}<ChevronRightIcon className="size-3.5" />
+          </Link>
         </>
       )}
 
@@ -187,7 +194,9 @@ export default function Register({ groupId, userId }: { groupId: string; userId:
               m.refund > 0 && t('reg.refundDue', { amount: formatMoney(m.refund) }),
               m.invested > 0 && t('reg.invested', { amount: formatMoney(m.invested) }),
             ].filter(Boolean)
-            const actions = treasurer && cycle && (m.total > 0 || m.refund > 0 || ((m.status === 'ACTIVE' || m.status === 'WAITING') && m.userId !== userId))
+            const canLeave = !!cycle && (m.status === 'ACTIVE' || m.status === 'WAITING') && m.userId !== userId
+            const canReadmit = m.status === 'EXITING' || (m.status === 'EXITED' && m.refund === 0)
+            const actions = treasurer && ((!!cycle && m.total > 0) || m.refund > 0 || canLeave || canReadmit)
             return (
               <div key={m.userId} className="flex flex-col gap-2 border-b border-border/60 px-4 py-3 last:border-b-0">
                 <div className="flex items-center gap-2">
@@ -210,17 +219,13 @@ export default function Register({ groupId, userId }: { groupId: string; userId:
                         <EllipsisIcon />
                       </DropdownMenuTrigger>
                       <DropdownMenuContent align="end" className="w-auto min-w-44">
-                        {m.total > 0 && <DropdownMenuItem onClick={() => setPaying(m.userId)}>{t('reg.recordPayment')}</DropdownMenuItem>}
-                        {m.total > 0 && m.userId === cycle.recipientUserId && (
+                        {cycle && m.total > 0 && <DropdownMenuItem onClick={() => setPaying({ userId: m.userId })}>{t('reg.recordPayment')}</DropdownMenuItem>}
+                        {cycle && m.total > 0 && m.userId === cycle.recipientUserId && (
                           <DropdownMenuItem onClick={() => void queue('recordPayment', { userId: m.userId, amount: m.total, paymentMethod: OFFSET })}>{t('reg.fromPayout')}</DropdownMenuItem>
                         )}
-                        {m.refund > 0 && (
-                          <DropdownMenuItem onClick={() => {
-                            const amount = Number(prompt(t('pay.amount'), String(m.refund)))
-                            if (amount > 0) void queue('recordEntry', { type: 'REFUND', userId: m.userId, amount, paymentMethod: 'CASH' })
-                          }}>{t('reg.recordRefund')}</DropdownMenuItem>
-                        )}
-                        {(m.status === 'ACTIVE' || m.status === 'WAITING') && m.userId !== userId && (
+                        {m.refund > 0 && <DropdownMenuItem onClick={() => setPaying({ userId: m.userId, refund: true })}>{t('reg.recordRefund')}</DropdownMenuItem>}
+                        {canReadmit && <DropdownMenuItem onClick={() => setReadmitting(m)}>{t('reg.readmit')}</DropdownMenuItem>}
+                        {canLeave && (
                           <DropdownMenuItem variant="destructive" onClick={() => setLeaving(m)}>{t('reg.exit')}</DropdownMenuItem>
                         )}
                       </DropdownMenuContent>
@@ -228,10 +233,11 @@ export default function Register({ groupId, userId }: { groupId: string; userId:
                   )}
                 </div>
                 {notes.length > 0 && <p className="pl-10 text-xs text-muted-foreground">{notes.join(' · ')}</p>}
-                {paying === m.userId && (
-                  <form onSubmit={(e) => submitPayment(e, m)}>
+                {paying?.userId === m.userId && (
+                  <form onSubmit={(e) => submitPayment(e, m, !!paying.refund)}>
                     <FieldGroup>
-                      <PaymentFields m={m} />
+                      {paying.refund && <p className="text-sm">{t('reg.recordRefund')}</p>}
+                      <MoneyFields id={m.userId} amount={paying.refund ? m.refund : m.total} initialMethod={paying.refund ? 'CASH' : m.lastPaymentMethod ?? 'CASH'} />
                       <div className="flex flex-wrap gap-2">
                         <Button type="submit">{t('form.save')}</Button>
                         <Button type="button" variant="secondary" onClick={() => setPaying(undefined)}>{t('form.cancel')}</Button>
@@ -254,7 +260,7 @@ export default function Register({ groupId, userId }: { groupId: string; userId:
           offset={offsetThisCycle(entries, cycle.recipientUserId, cycle.number)}
           recipient={name(cycle.recipientUserId)}
           shortVote={reg.proposals.find((p) => p.kind === 'SHORT_PAYOUT' && p.status !== 'REJECTED' && Number(payloadOf(p).cycle) === cycle.number && !proposalUsed(entries, p.id))}
-          onPay={(refId) => queue('recordEntry', { type: 'PAYOUT', amount: potNow, paymentMethod: 'CASH', ...(refId ? { refId } : {}) })}
+          onPay={(money, refId) => queue('recordEntry', { type: 'PAYOUT', amount: potNow, ...money.args, ...(refId ? { refId } : {}) }, money.photo)}
         />
       )}
 
@@ -307,6 +313,22 @@ export default function Register({ groupId, userId }: { groupId: string; userId:
           )}
         </section>
       )}
+      <AlertDialog open={!!readmitting} onOpenChange={(open) => { if (!open) setReadmitting(null) }}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{readmitting ? t('reg.readmitConfirm', { name: readmitting.displayName }) : ''}</AlertDialogTitle>
+            {readmitting && (
+              <AlertDialogDescription>
+                {t(readmitting.status === 'EXITING' ? 'reg.readmitStays' : 'reg.readmitNextRound', { name: readmitting.displayName })}
+              </AlertDialogDescription>
+            )}
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>{t('form.cancel')}</AlertDialogCancel>
+            <AlertDialogAction onClick={() => { if (readmitting) call.mutate({ name: 'readmitMember', args: { groupId, userId: readmitting.userId } }); setReadmitting(null) }}>{t('reg.readmit')}</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
       <AlertDialog open={!!leaving} onOpenChange={(open) => { if (!open) setLeaving(null) }}>
         <AlertDialogContent>
           <AlertDialogHeader>
@@ -329,32 +351,48 @@ export default function Register({ groupId, userId }: { groupId: string; userId:
   )
 }
 
-function PaymentFields({ m }: { m: Row }) {
-  const [method, setMethod] = useState(m.lastPaymentMethod ?? 'CASH')
+/** Amount (when it isn't fixed), method, transaction ID and an optional photo: payments in and money out. */
+function MoneyFields({ id, amount, initialMethod = 'CASH' }: { id: string; amount?: number; initialMethod?: string }) {
+  const [method, setMethod] = useState(initialMethod)
   return (
     <>
+      {amount != null && (
+        <Field>
+          <FieldLabel htmlFor={`amount-${id}`}>{t('pay.amount')}</FieldLabel>
+          <Input id={`amount-${id}`} name="amount" type="number" min={1} max={amount} step={1} defaultValue={String(amount)} required inputMode="numeric" />
+        </Field>
+      )}
       <Field>
-        <FieldLabel htmlFor={`amount-${m.userId}`}>{t('pay.amount')}</FieldLabel>
-        <Input id={`amount-${m.userId}`} name="amount" type="number" min={1} max={m.total} step={1} defaultValue={String(m.total)} required inputMode="numeric" />
-      </Field>
-      <Field>
-        <FieldLabel htmlFor={`method-${m.userId}`}>{t('pay.method')}</FieldLabel>
-        <NativeSelect id={`method-${m.userId}`} name="method" className="w-full" value={method} onChange={(e) => setMethod(e.target.value)}>
+        <FieldLabel htmlFor={`method-${id}`}>{t('pay.method')}</FieldLabel>
+        <NativeSelect id={`method-${id}`} name="method" className="w-full" value={method} onChange={(e) => setMethod(e.target.value)}>
           {METHODS.map((x) => <NativeSelectOption key={x} value={x}>{t(`method.${x}`)}</NativeSelectOption>)}
         </NativeSelect>
       </Field>
       {method !== 'CASH' && (
         <Field>
-          <FieldLabel htmlFor={`txn-${m.userId}`}>{t('pay.txn')}</FieldLabel>
-          <Input id={`txn-${m.userId}`} name="txn" required={txnRequired(method)} autoCapitalize="characters" maxLength={40} />
+          <FieldLabel htmlFor={`txn-${id}`}>{t('pay.txn')}</FieldLabel>
+          <Input id={`txn-${id}`} name="txn" required={txnRequired(method)} autoCapitalize="characters" maxLength={40} />
         </Field>
       )}
       <Field>
-        <FieldLabel htmlFor={`photo-${m.userId}`}>{t('pay.photo')}</FieldLabel>
-        <Input id={`photo-${m.userId}`} name="photo" type="file" accept="image/*" capture="environment" />
+        <FieldLabel htmlFor={`photo-${id}`}>{t('pay.photo')}</FieldLabel>
+        <Input id={`photo-${id}`} name="photo" type="file" accept="image/*" capture="environment" />
       </Field>
     </>
   )
+}
+
+async function readMoney(form: HTMLFormElement) {
+  const f = new FormData(form)
+  const file = f.get('photo')
+  return {
+    args: {
+      ...(f.has('amount') ? { amount: Number(f.get('amount')) } : {}),
+      paymentMethod: String(f.get('method')),
+      transactionId: String(f.get('txn') ?? '').trim() || undefined,
+    },
+    photo: file instanceof File && file.size ? await resizeImage(file) : undefined,
+  }
 }
 
 function OutboxRow({ item, name }: { item: OutboxItem; name: (id?: string | null) => string }) {
@@ -433,20 +471,29 @@ function HowToPay({ groupId, text, open, treasurer }: { groupId: string; text: s
 
 /** The treasurer's payout button. Short of money: ask the members, then pay out what was collected. */
 function Payout({ groupId, cycle, canPayOut, potNow, offset, recipient, shortVote, onPay }: {
-  groupId: string; cycle: number; canPayOut: boolean; potNow: number; offset: number; recipient: string; shortVote?: Proposal; onPay: (refId?: string) => void
+  groupId: string; cycle: number; canPayOut: boolean; potNow: number; offset: number; recipient: string; shortVote?: Proposal
+  onPay: (money: Awaited<ReturnType<typeof readMoney>>, refId?: string) => Promise<void>
 }) {
   const ask = useCall(groupId)
   const cash = Math.max(potNow - offset, 0)
   const note = offset > 0 && <p className="text-xs text-muted-foreground">{t('reg.cashNote', { cash: formatMoney(cash), name: recipient, offset: formatMoney(offset) })}</p>
   if (canPayOut || shortVote?.status === 'PASSED') {
     return (
-      <div className="flex flex-col gap-1">
-        <Button size="lg" className="min-h-11" disabled={potNow === 0} onClick={() => onPay(canPayOut ? undefined : shortVote!.id)}>
-          {t(canPayOut ? 'reg.recordPayout' : 'reg.recordShortPayout', { amount: formatMoney(potNow) })}
-        </Button>
-        {!canPayOut && <p className="text-xs text-muted-foreground">{t('reg.shortApproved')}</p>}
-        {note}
-      </div>
+      <Card>
+        <CardContent>
+          <form onSubmit={async (e) => { e.preventDefault(); await onPay(await readMoney(e.currentTarget), canPayOut ? undefined : shortVote!.id) }}>
+            <FieldGroup>
+              <p className="font-serif text-xl">{t('reg.payoutTo', { name: recipient })}</p>
+              <MoneyFields id="payout" />
+              <Button type="submit" size="lg" className="min-h-11" disabled={potNow === 0}>
+                {t(canPayOut ? 'reg.recordPayout' : 'reg.recordShortPayout', { amount: formatMoney(potNow) })}
+              </Button>
+              {!canPayOut && <p className="text-xs text-muted-foreground">{t('reg.shortApproved')}</p>}
+              {note}
+            </FieldGroup>
+          </form>
+        </CardContent>
+      </Card>
     )
   }
   return (

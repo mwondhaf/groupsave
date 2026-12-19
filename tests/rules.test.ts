@@ -4,7 +4,7 @@ import {
   proposalError, proposalUsed, shortfall, utLockReason, votesNeeded, withdrawalApproved, exitStatus, fineId, fineToReverse, groupHasRoom,
   investedThisCycle, lateMembers, live, nextRecipient, normaliseTxnId, owes, ownPaidThisCycle,
   paidThisCycle, payoutAllowed, possibleCashDuplicate, pot, refundDue, roleChangeError, RuleError,
-  OFFSET, offsetThisCycle, txnRequired, utBookValue, utValue, welfare, type Entry, type Member,
+  hasStarted, OFFSET, offsetThisCycle, readmitStatus, swapOrder, txnRequired, utBookValue, utValue, welfare, type Entry, type Member,
 } from '../src/server/rules'
 
 let n = 0
@@ -311,5 +311,23 @@ describe('emergencies and members without the app', () => {
     ] as Entry[]
     expect(offsetThisCycle(e, 'u', 2)).toBe(55_000)
     expect(offsetThisCycle([...e, { id: 'r', type: 'REVERSAL', amount: 50_000, reversesId: 'a' } as Entry], 'u', 2)).toBe(0)
+  })
+})
+
+describe('readmission, swaps and rounds', () => {
+  it('readmits: someone leaving stays, someone who left waits for the next round', () => {
+    expect(readmitStatus('EXITING')).toBe('ACTIVE')
+    expect(readmitStatus('EXITED')).toBe('WAITING')
+    expect(readmitStatus('ACTIVE')).toBeNull()
+  })
+
+  it('swaps two turns and leaves the rest of the order alone', () => {
+    expect(swapOrder(['a', 'b', 'c', 'd'], 'b', 'd')).toEqual(['a', 'd', 'c', 'b'])
+  })
+
+  it('counts a group as started between rounds too', () => {
+    expect(hasStarted({ currentCycle: null, rotationsCompleted: 0 })).toBe(false)
+    expect(hasStarted({ currentCycle: 3, rotationsCompleted: 0 })).toBe(true)
+    expect(hasStarted({ currentCycle: null, rotationsCompleted: 1 })).toBe(true)
   })
 })

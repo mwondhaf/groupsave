@@ -7,6 +7,8 @@ export interface Group {
   name: string
   currency: string
   paymentInstructions: string | null
+  /** The group's own new-member guide (markdown); null = the standard guide. */
+  guide: string | null
   phase: string
   startedAt: string
   constitutionVersion: number

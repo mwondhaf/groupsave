@@ -35,6 +35,9 @@ test('a treasurer creates a group and a new member joins from the invite link', 
   await screen.getByLabel('How to pay').fill('MTN Mobile Money: 0772 000 000')
   await screen.getByRole('button', 'Save').tap()
   await expect(screen.getByText('Saved')).toBeVisible()
+  await screen.getByLabel('New member guide').fill('# Our guide\n\nWelcome to our group.')
+  await screen.getByRole('button', { name: 'Save the guide' }).tap()
+  await expect(screen.getByText('Guide saved')).toBeVisible()
 
   await screen.getByRole('button', 'Invite a member').tap()
   const link = new URL((await browser.locator('code').textContent()) ?? '')

@@ -8,7 +8,7 @@ import {
   allocatePayment, approvalsCount, checkRecordedAt, cycleDates, cyclesWithoutPayoutTo, decide, drawOrder,
   eligibleAt, exitStatus, fineToReverse, groupHasRoom, investedThisCycle, isReversed, isYearOld,
   METHODS, MIN_MEMBERS, nextRecipient, normaliseTxnId, owes, ownPaidThisCycle, payoutAllowed,
-  OFFSET, possibleCashDuplicate, pot, PROPOSAL_KINDS, proposalError, proposalUsed, refundDue, roleChangeError,
+  hasStarted, OFFSET, possibleCashDuplicate, readmitStatus, swapOrder, pot, PROPOSAL_KINDS, proposalError, proposalUsed, refundDue, roleChangeError,
   RuleError, RULE_FIELDS, shortfall, txnRequired, utLockReason, utValue, VOTE_DAYS, welfare,
   type Role,
 } from './rules'
@@ -268,7 +268,7 @@ export const actions = {
       const { group, members } = await loadGroup(a.groupId)
       requireRole(members, caller.sub, ['TREASURER'])
       // After cycle 1, roles change only through a passed ROLE_CHANGE vote (applied in `vote`).
-      if (group.currentCycle) throw new RuleError('NOT_APPROVED')
+      if (hasStarted(group)) throw new RuleError('NOT_APPROVED')
       const role = a.role as Role
       if (!ROLES.includes(role) || !members.some((m) => m.userId === a.userId)) throw new RuleError('VALIDATION', 'role')
       if (role !== 'MEMBER' && !members.find((m) => m.userId === a.userId)?.email) throw new RuleError('VALIDATION', 'a member without the app can only be a member')
@@ -289,11 +289,106 @@ export const actions = {
     })
   },
 
+  async setGuide(a, caller) {
+    return writeGroup(checkId(a.groupId), async (tx) => {
+      const { group, members } = await loadGroup(a.groupId)
+      requireRole(members, caller.sub, ['TREASURER'])
+      const text = String(a.text ?? '').trim().slice(0, 20_000)
+      tx.update('savings_group', { groupId: group.groupId }, { guide: text || null })
+      return { ok: true }
+    })
+  },
+
+  /** Bring back someone who left: still leaving → stays; left → rejoins at the next round. */
+  async readmitMember(a, caller) {
+    return writeGroup(checkId(a.groupId), async (tx) => {
+      const { group, members } = await loadGroup(a.groupId)
+      requireRole(members, caller.sub, ['TREASURER'])
+      const member = members.find((m) => m.userId === a.userId)
+      if (!member) throw new RuleError('NOT_FOUND')
+      let status = readmitStatus(member.status)
+      if (!status) return { status: member.status } // already in (or a retry)
+      if (status === 'WAITING') {
+        if (!groupHasRoom(members)) throw new RuleError('GROUP_FULL')
+        const [entries, cycles] = await Promise.all([loadEntries(group.groupId), loadCycles(group.groupId)])
+        // Settle the old round first, or the refund would be lost once they count as a member again.
+        if (refundDue(entries, member.userId, cyclesWithoutPayoutTo(cycles, member.userId)) > 0) throw new RuleError('REFUND_FIRST')
+        if (!group.currentCycle) status = 'ACTIVE' // between rounds: they're in the next round's order when it starts
+      }
+      tx.update('membership', { groupId: group.groupId, userId: member.userId }, { status })
+      return { status }
+    })
+  },
+
+  async updateMember(a, caller) {
+    return writeGroup(checkId(a.groupId), async (tx) => {
+      const { group, members } = await loadGroup(a.groupId)
+      requireRole(members, caller.sub, ['TREASURER'])
+      if (!members.some((m) => m.userId === a.userId)) throw new RuleError('NOT_FOUND')
+      const displayName = String(a.displayName ?? '').trim().slice(0, 60)
+      if (!displayName) throw new RuleError('VALIDATION', 'displayName')
+      const phone = String(a.phone ?? '').replace(/[^\d+ ]/g, '').trim().slice(0, 20) || null
+      tx.update('membership', { groupId: group.groupId, userId: String(a.userId) }, { displayName, phone })
+      return { ok: true }
+    })
+  },
+
+  /** Two members who haven't collected this round agree to swap turns; the treasurer records it. */
+  async swapTurns(a, caller) {
+    return writeGroup(checkId(a.groupId), async (tx) => {
+      const { group, members } = await loadGroup(a.groupId)
+      requireRole(members, caller.sub, ['TREASURER'])
+      if (!group.currentCycle) throw new RuleError('LOCKED', 'no round is running')
+      const x = String(a.a), y = String(a.b)
+      const cycles = await loadCycles(group.groupId)
+      const received = receivedThisRotation(cycles, group.rotation)
+      const ok = (u: string) => members.some((m) => m.userId === u && m.status === 'ACTIVE') && !received.has(u)
+      if (x === y || !ok(x) || !ok(y)) throw new RuleError('VALIDATION', 'both must be active members who have not collected this round')
+      const { createdAt: _c, ...latest } = await latestConstitution(group.groupId)
+      const order = swapOrder((latest.payoutOrder ?? []).filter(Boolean) as string[], x, y)
+      const pending = latest.version !== group.constitutionVersion // a rule change waits for the next cycle: keep its start
+      const version = latest.version + 1
+      tx.insert('constitution_version', { ...latest, version, payoutOrder: order, effectiveFromCycle: pending ? latest.effectiveFromCycle : group.currentCycle })
+      if (!pending) tx.update('savings_group', { groupId: group.groupId }, { constitutionVersion: version })
+      for (const [i, userId] of order.entries()) tx.update('membership', { groupId: group.groupId, userId }, { payoutPosition: i + 1 })
+      const open = cycles.find((c) => c.number === group.currentCycle && c.status === 'OPEN')
+      if (open && (open.recipientUserId === x || open.recipientUserId === y)) {
+        tx.update('cycle', { groupId: group.groupId, number: open.number }, { recipientUserId: open.recipientUserId === x ? y : x })
+      }
+      return { order }
+    })
+  },
+
+  /** After a round ends the group waits; the treasurer starts the next one, keeping the order or redrawing it. */
+  async startNextRound(a, caller) {
+    return writeGroup(checkId(a.groupId), async (tx) => {
+      const { group, members } = await loadGroup(a.groupId)
+      requireRole(members, caller.sub, ['TREASURER'])
+      if (group.currentCycle || !group.rotationsCompleted) throw new RuleError('LOCKED')
+      const { createdAt: _c, ...latest } = await latestConstitution(group.groupId)
+      const active = members.filter((m) => m.status === 'ACTIVE').map((m) => m.userId)
+      if (active.length < MIN_MEMBERS) throw new RuleError('VALIDATION', `at least ${MIN_MEMBERS} members`)
+      const kept = ((latest.payoutOrder ?? []).filter(Boolean) as string[]).filter((u) => active.includes(u))
+      const seed = a.redraw ? crypto.randomUUID() : latest.lotterySeed
+      const order = a.redraw ? drawOrder(active, seed!) : kept.concat(active.filter((u) => !kept.includes(u)))
+      const cycles = await loadCycles(group.groupId)
+      const number = Math.max(0, ...cycles.map((c) => c.number)) + 1
+      const version = latest.version + 1
+      tx.insert('constitution_version', { ...latest, version, payoutOrder: order, lotterySeed: seed, effectiveFromCycle: number })
+      for (const [i, userId] of order.entries()) tx.update('membership', { groupId: group.groupId, userId }, { payoutPosition: i + 1 })
+      const startsAt = now()
+      const { deadline } = cycleDates(startsAt, latest.frequency, latest.deadlineDayOffset)
+      tx.insert('cycle', { groupId: group.groupId, number, rotation: group.rotation, startsAt: startsAt.toISOString(), deadline, recipientUserId: order[0], status: 'OPEN' })
+      tx.update('savings_group', { groupId: group.groupId }, { currentCycle: number, constitutionVersion: version })
+      return { order, number }
+    })
+  },
+
   async drawPayoutOrder(a, caller) {
     return writeGroup(checkId(a.groupId), async (tx) => {
       const { group, constitution, members } = await loadGroup(a.groupId)
       requireRole(members, caller.sub, ['TREASURER'])
-      if (group.currentCycle) throw new RuleError('LOCKED')
+      if (hasStarted(group)) throw new RuleError('LOCKED')
       const active = members.filter((m) => m.status === 'ACTIVE')
       if (active.length < MIN_MEMBERS) throw new RuleError('VALIDATION', `at least ${MIN_MEMBERS} members`)
       const seed = crypto.randomUUID()
@@ -383,14 +478,16 @@ export const actions = {
       const entries = await loadEntries(group.groupId)
       const already = entries.find((e) => e.id === id)
       if (already) return { entry: already }
-      if (!group.currentCycle) throw new RuleError('LOCKED')
+      if (!hasStarted(group)) throw new RuleError('LOCKED')
       const recordedAt = String(a.recordedAt)
       checkRecordedAt(recordedAt, now(), group.startedAt)
       const amount = int(a.amount, 'amount', a.type === 'UT_VALUATION' ? 0 : 1)
       const { method, txn } = MOVES_MONEY.includes(a.type) ? paymentFields(a) : { method: null, txn: null }
       const receiptKey = await checkReceiptKey(group.groupId, id, a.receiptKey)
       const cycles = await loadCycles(group.groupId)
+      // Between rounds no cycle is open: refunds, welfare payouts and the unit trust still work.
       const cycle = cycles.find((x) => x.number === group.currentCycle)!
+      if (!cycle && (a.type === 'PAYOUT' || a.type === 'WELFARE_COVER')) throw new RuleError('LOCKED', 'the next round has not started')
       const base = {
         id, groupId: group.groupId, amount, paymentMethod: method, transactionId: txn, receiptKey,
         recordedBy: caller.sub, recordedAt, syncedAt: now().toISOString(),
@@ -702,11 +799,11 @@ async function openNextCycle(tx: Tx, group: Group, constitution: Constitution, m
       const { createdAt: _c, ...rest } = constitution
       tx.insert('constitution_version', { ...rest, version, payoutOrder: order, effectiveFromCycle: number })
     }
+    // The round is over: wait for the treasurer to start the next one (same order, redraw, or not yet).
     tx.update('savings_group', { groupId: group.groupId }, {
-      rotation, rotationsCompleted: group.rotationsCompleted + 1, phase: 'SAFETY_NET', constitutionVersion: version,
+      rotation, rotationsCompleted: group.rotationsCompleted + 1, phase: 'SAFETY_NET', constitutionVersion: version, currentCycle: null,
     })
-    recipient = nextRecipient(order, roster, new Set())
-    if (!recipient) return null // nobody left to pay out to
+    return { roundEnded: true }
   }
 
   const prevDates = cycleDates(new Date(done.startsAt), constitution.frequency, constitution.deadlineDayOffset)
