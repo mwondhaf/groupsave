@@ -140,10 +140,31 @@ function Gate() {
   )
 }
 
+/** A sign-in in progress. Phones often reload a background tab while the user reads the code
+ *  in their mail app, so it lives in sessionStorage (this tab only) until the code expires. */
+interface Pending {
+  email: string
+  sentAt: number
+  otp?: string
+}
+const PENDING = 'groupsave.signin'
+const CODE_TTL = 5 * 60_000 // emailOTP expiresIn (src/server/auth.server.ts)
+
+function loadPending(): Pending | null {
+  try {
+    const p = JSON.parse(sessionStorage.getItem(PENDING) ?? 'null') as Pending | null
+    return p && Date.now() - p.sentAt < CODE_TTL ? p : null
+  } catch {
+    return null // no sessionStorage (server render) or bad JSON
+  }
+}
+const savePending = (p: Pending | null) => (p ? sessionStorage.setItem(PENDING, JSON.stringify(p)) : sessionStorage.removeItem(PENDING))
+
 /** Email → 6-digit code → session. Unknown emails get an account on first sign-in. */
 function SignIn({ online, onDone }: { online: boolean; onDone: () => void }) {
-  const [email, setEmail] = useState('')
-  const [sent, setSent] = useState(false)
+  const [pending] = useState(loadPending)
+  const [email, setEmail] = useState(pending?.email ?? '')
+  const [sent, setSent] = useState(!!pending)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string>()
 
@@ -157,8 +178,13 @@ function SignIn({ online, onDone }: { online: boolean; onDone: () => void }) {
       : await authClient.emailOtp.sendVerificationOtp({ email, type: 'sign-in' })
     setBusy(false)
     if (res.error) return setError(sent ? t('auth.failed') : (res.error.message ?? t('error.UNKNOWN')))
-    if (sent) onDone()
-    else setSent(true)
+    if (sent) {
+      savePending(null)
+      onDone()
+    } else {
+      savePending({ email, sentAt: Date.now() })
+      setSent(true)
+    }
   }
 
   if (!online) return <main><p className="error">{t('auth.offline')}</p></main>
@@ -176,7 +202,17 @@ function SignIn({ online, onDone }: { online: boolean; onDone: () => void }) {
           <>
             <p>{t('auth.codeSent', { email })}</p>
             {/* 6 digit boxes; pasting or SMS/email autofill fills them all. Submits as `otp`. */}
-            <OTPInput name="otp" autoFocus aria-label={t('auth.code')} className="otp">
+            <OTPInput
+              name="otp"
+              autoFocus
+              aria-label={t('auth.code')}
+              className="otp"
+              defaultValue={pending?.otp}
+              onValueChange={(otp) => {
+                const p = loadPending()
+                if (p) savePending({ ...p, otp })
+              }}
+            >
               <OTPInputGroup>
                 {[0, 1, 2, 3, 4, 5].map((i) => <OTPInputSlot key={i} index={i} />)}
               </OTPInputGroup>
@@ -185,7 +221,7 @@ function SignIn({ online, onDone }: { online: boolean; onDone: () => void }) {
         )}
         <div className="row">
           <Button type="submit" disabled={busy}>{sent ? t('auth.signIn') : t('auth.sendCode')}</Button>
-          {sent && <Button type="button" className="secondary" onClick={() => setSent(false)}>{t('auth.otherEmail')}</Button>}
+          {sent && <Button type="button" className="secondary" onClick={() => { savePending(null); setSent(false) }}>{t('auth.otherEmail')}</Button>}
         </div>
       </form>
     </main>
