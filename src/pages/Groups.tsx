@@ -129,6 +129,7 @@ export default function Groups({ userId }: { userId: string }) {
             <Field>
               <FieldLabel htmlFor="welfareLevy">{t('form.levy', { currency })}</FieldLabel>
               <Input id="welfareLevy" name="welfareLevy" type="number" min={0} step={1} defaultValue="0" required inputMode="numeric" />
+              <FieldDescription>{t('form.levyHint')}</FieldDescription>
             </Field>
             <Field>
               <FieldLabel htmlFor="signatoriesRequired">{t('form.signatories')}</FieldLabel>

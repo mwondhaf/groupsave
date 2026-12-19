@@ -30,6 +30,7 @@
   "form.deadlineDays": "Deadline (days after the cycle starts)",
   "form.lateFine": "Late fine ({currency}, 0 = no fines)",
   "form.levy": "Welfare levy per cycle ({currency})",
+  "form.levyHint": "A small extra amount each member pays every cycle into the group's emergency fund. It is kept apart from the pot. 0 = no welfare fund.",
   "form.signatories": "Signatories needed for unit-trust withdrawals",
   "form.exitRules": "Exit rules",
   "form.save": "Save",

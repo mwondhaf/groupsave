@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import { Bars } from '@/components/charts'
-import { ChevronRightIcon } from 'lucide-react'
+import { ChevronRightIcon, DownloadIcon, PrinterIcon, Share2Icon } from 'lucide-react'
 import { Field, FieldGroup, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
@@ -134,15 +134,17 @@ export default function Register({ groupId, userId }: { groupId: string; userId:
         <p>{t('reg.noCycle')} <Link to="/g/$groupId/rules" params={{ groupId }}>{t('rules.title')}</Link></p>
       ) : (
         <>
-          <p className="text-xs tracking-wide text-muted-foreground uppercase">{t('reg.cycle', { n: cycle.number, name: name(cycle.recipientUserId), deadline: formatDay(cycle.deadline) })}</p>
+          <div className="flex items-center justify-between gap-2">
+            <p className="min-w-0 text-xs tracking-wide text-muted-foreground uppercase">{t('reg.cycle', { n: cycle.number, name: name(cycle.recipientUserId), deadline: formatDay(cycle.deadline) })}</p>
+            <div className="noprint flex shrink-0 gap-1">
+              {([[share, Share2Icon, 'reg.share'], [() => exportCsv(reg, name), DownloadIcon, 'reg.export'], [() => window.print(), PrinterIcon, 'reg.print']] as const).map(([go, Icon, label]) => (
+                <Button key={label} variant="ghost" size="icon-lg" className="size-10" onClick={go} aria-label={t(label)} title={t(label)}><Icon /></Button>
+              ))}
+            </div>
+          </div>
           <div className="grid grid-cols-2 gap-2">
             <Card><CardContent className="flex flex-col gap-1"><span className="text-xs tracking-wide text-muted-foreground uppercase">{t('reg.pot')}</span><strong className="font-serif text-3xl">{formatMoney(potNow)}</strong></CardContent></Card>
             <Card><CardContent className="flex flex-col gap-1"><span className="text-xs tracking-wide text-muted-foreground uppercase">{t('reg.welfare')}</span><strong className="font-serif text-3xl">{formatMoney(welfare(entries))}</strong></CardContent></Card>
-          </div>
-          <div className="noprint flex flex-wrap gap-2">
-            <Button variant="secondary" onClick={share}>{t('reg.share')}</Button>
-            <Button variant="secondary" onClick={() => exportCsv(reg, name)}>{t('reg.export')}</Button>
-            <Button variant="secondary" onClick={() => window.print()}>{t('reg.print')}</Button>
           </div>
           {meRow && <Standing groupId={groupId} row={meRow} saved={memberTotals(entries, meRow.userId).saved} />}
           {stats.length > 0 && (
