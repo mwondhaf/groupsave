@@ -1,7 +1,10 @@
 // Unit trust (T044, FR-009–FR-011): locked state, deposits, statement values, growth, notice,
 // withdrawal requests with signatory approvals, review-due banner.
-import { Button } from '@ui-sdk/react/button'
-import { Input } from '@ui-sdk/react/input'
+import { Alert, AlertDescription } from '@/components/ui/alert'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import { Card, CardContent } from '@/components/ui/card'
+import { Input } from '@/components/ui/input'
 import { useState, type FormEvent } from 'react'
 import { errorText, queueWrite, receiptUrl, useCall, useRegister } from '../api'
 import { approvalsCount, live, METHODS, txnRequired, utBookValue, utLockReason, utValue, welfare } from '../server/rules'
@@ -40,34 +43,34 @@ export default function UnitTrust({ groupId, userId }: { groupId: string; userId
   }
 
   return (
-    <main>
+    <main className="flex flex-col gap-4">
       <GroupNav groupId={groupId} />
-      <h1>{t('ut.title')}</h1>
-      <p className="banner">{t('ut.notice')}</p>
-      {group.reviewDue && <p className="banner warn">{t('ut.reviewDue')}</p>}
-      {action.error && <p role="alert" className="error">{errorText(action.error)}</p>}
+      <h1 className="font-serif text-4xl tracking-tight">{t('ut.title')}</h1>
+      <Alert><AlertDescription>{t('ut.notice')}</AlertDescription></Alert>
+      {group.reviewDue && <Alert variant="destructive"><AlertDescription>{t('ut.reviewDue')}</AlertDescription></Alert>}
+      {action.error && <Alert variant="destructive"><AlertDescription>{errorText(action.error)}</AlertDescription></Alert>}
 
       {lock ? (
         <p>{t('ut.locked', { reason: t(`ut.lock.${lock}`) })}</p>
       ) : (
         <>
-          <div className="totals">
-            <div><span>{t('ut.deposited')}</span><strong>{formatUGX(book)}</strong></div>
-            <div><span>{t('ut.value')}</span><strong>{value == null ? t('ut.noValue') : formatUGX(value)}</strong></div>
+          <div className="grid grid-cols-2 gap-2">
+            <Card><CardContent className="flex flex-col gap-1"><span className="text-xs tracking-wide text-muted-foreground uppercase">{t('ut.deposited')}</span><strong className="font-serif text-2xl">{formatUGX(book)}</strong></CardContent></Card>
+            <Card><CardContent className="flex flex-col gap-1"><span className="text-xs tracking-wide text-muted-foreground uppercase">{t('ut.value')}</span><strong className="font-serif text-2xl">{value == null ? t('ut.noValue') : formatUGX(value)}</strong></CardContent></Card>
             {value != null && (
-              <div><span>{t('ut.growth')}</span><strong>{value - book >= 0 ? '+' : '−'}{formatUGX(Math.abs(value - book))}</strong></div>
+              <Card><CardContent className="flex flex-col gap-1"><span className="text-xs tracking-wide text-muted-foreground uppercase">{t('ut.growth')}</span><strong className="font-serif text-2xl">{value - book >= 0 ? '+' : '−'}{formatUGX(Math.abs(value - book))}</strong></CardContent></Card>
             )}
           </div>
 
           {me?.role === 'TREASURER' && (
-            <div className="row noprint">
+            <div className="noprint flex flex-wrap gap-2">
               <Button onClick={() => setForm('deposit')}>{t('ut.deposit')}</Button>
-              <Button className="secondary" onClick={() => setForm('valuation')}>{t('ut.valuation')}</Button>
-              <Button className="secondary" disabled={!navigator.onLine} onClick={() => setForm('request')}>{t('ut.request')}</Button>
+              <Button variant="secondary" onClick={() => setForm('valuation')}>{t('ut.valuation')}</Button>
+              <Button variant="secondary" disabled={!navigator.onLine} onClick={() => setForm('request')}>{t('ut.request')}</Button>
             </div>
           )}
           {form && (
-            <form className="form" onSubmit={submit}>
+            <form className="flex flex-col gap-3" onSubmit={submit}>
               <label>
                 {t('field.amount')}
                 <Input name="amount" type="number" min={form === 'valuation' ? 0 : 1} step={1} required inputMode="numeric"
@@ -76,9 +79,9 @@ export default function UnitTrust({ groupId, userId }: { groupId: string; userId
               </label>
               {form === 'request' && <label>{t('field.reason')}<Input name="reason" required maxLength={200} /></label>}
               {(form === 'deposit' || form.startsWith('execute:')) && <MoneyFields />}
-              <div className="row">
+              <div className="flex flex-wrap gap-2">
                 <Button type="submit">{t('form.save')}</Button>
-                <Button type="button" className="secondary" onClick={() => setForm(undefined)}>{t('form.cancel')}</Button>
+                <Button type="button" variant="secondary" onClick={() => setForm(undefined)}>{t('form.cancel')}</Button>
               </div>
             </form>
           )}
@@ -87,19 +90,19 @@ export default function UnitTrust({ groupId, userId }: { groupId: string; userId
 
       {withdrawals.length > 0 && (
         <>
-          <h2>{t('ut.requests')}</h2>
-          <ul className="list">
+          <h2 className="font-serif text-2xl">{t('ut.requests')}</h2>
+          <div className="flex flex-col gap-2">
             {[...withdrawals].sort((a, b) => b.createdAt.localeCompare(a.createdAt)).map((w) => {
               const mine = approvals.filter((a) => a.requestId === w.id && signatories.has(a.signatoryUserId))
               const approvedByMe = mine.some((a) => a.signatoryUserId === userId)
               return (
-                <li key={w.id}>
-                  <div className="row spread">
-                    <span>{formatUGX(w.amount)} · {w.reason}</span>
-                    <em>{t(`ut.status.${w.status}`)}</em>
+                <Card key={w.id}><CardContent className="flex flex-col gap-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-serif">{formatUGX(w.amount)} · {w.reason}</span>
+                    <Badge variant="outline">{t(`ut.status.${w.status}`)}</Badge>
                   </div>
-                  <small className="hint">{t('ut.approvals', { n: approvalsCount(mine), required: c.signatoriesRequired })}</small>
-                  <div className="row noprint">
+                  <p className="text-xs tracking-wide text-muted-foreground uppercase">{t('ut.approvals', { n: approvalsCount(mine), required: c.signatoriesRequired })}</p>
+                  <div className="noprint flex flex-wrap gap-2">
                     {me?.role === 'SIGNATORY' && w.status !== 'EXECUTED' && (approvedByMe ? <em>{t('ut.approved')}</em> : (
                       <Button disabled={action.isPending || !navigator.onLine} onClick={() => action.mutate({ name: 'approveWithdrawal', args: { requestId: w.id } })}>{t('ut.approve')}</Button>
                     ))}
@@ -107,30 +110,30 @@ export default function UnitTrust({ groupId, userId }: { groupId: string; userId
                       <Button onClick={() => setForm(`execute:${w.id}`)}>{t('ut.execute')}</Button>
                     )}
                   </div>
-                </li>
+                </CardContent></Card>
               )
             })}
-          </ul>
+          </div>
         </>
       )}
 
       {history.length > 0 && (
         <>
-          <h2>{t('ut.history')}</h2>
-          <ul className="list">
+          <h2 className="font-serif text-2xl">{t('ut.history')}</h2>
+          <div className="flex flex-col gap-2">
             {history.map((e) => (
-              <li key={e.id}>
-                <div className="row spread">
-                  <span>{t(`type.${e.type}`)}{e.userId ? ` · ${name(e.userId)}` : ''}{e.source ? ` (${t(`source.${e.source}`)})` : ''}</span>
+              <Card key={e.id}><CardContent className="flex flex-col gap-1">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-serif">{t(`type.${e.type}`)}{e.userId ? ` · ${name(e.userId)}` : ''}{e.source ? ` (${t(`source.${e.source}`)})` : ''}</span>
                   <strong>{formatUGX(e.amount)}</strong>
                 </div>
-                <small className="hint">{formatDate(e.recordedAt)}{e.reason ? ` · ${e.reason}` : ''}</small>
+                <p className="text-xs tracking-wide text-muted-foreground uppercase">{formatDate(e.recordedAt)}{e.reason ? ` · ${e.reason}` : ''}</p>
                 {e.receiptKey && (
-                  <Button className="link" onClick={() => receiptUrl(groupId, e.receiptKey!).then((u) => window.open(u, '_blank', 'noopener'))}>{t('reg.receipt')}</Button>
+                  <Button variant="ghost" onClick={() => receiptUrl(groupId, e.receiptKey!).then((u) => window.open(u, '_blank', 'noopener'))}>{t('reg.receipt')}</Button>
                 )}
-              </li>
+              </CardContent></Card>
             ))}
-          </ul>
+          </div>
         </>
       )}
     </main>

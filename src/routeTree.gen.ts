@@ -14,10 +14,12 @@ import { Route as JoinInviteIdRouteImport } from './routes/join.$inviteId'
 import { Route as ApiAuthSplatRouteImport } from './routes/api.auth.$'
 import { Route as ApiReceiptsIdRouteImport } from './routes/api.receipts.$id'
 import { Route as GGroupIdIndexRouteImport } from './routes/g.$groupId.index'
+import { Route as GGroupIdHistoryRouteImport } from './routes/g.$groupId.history'
 import { Route as GGroupIdRulesRouteImport } from './routes/g.$groupId.rules'
 import { Route as GGroupIdUnitTrustRouteImport } from './routes/g.$groupId.unit-trust'
 import { Route as GGroupIdVotesRouteImport } from './routes/g.$groupId.votes'
 import { Route as GGroupIdWelfareRouteImport } from './routes/g.$groupId.welfare'
+import { Route as GGroupIdMUserIdRouteImport } from './routes/g.$groupId.m.$userId'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -44,6 +46,11 @@ const GGroupIdIndexRoute = GGroupIdIndexRouteImport.update({
   path: '/g/$groupId/',
   getParentRoute: () => rootRouteImport,
 } as any)
+const GGroupIdHistoryRoute = GGroupIdHistoryRouteImport.update({
+  id: '/g/$groupId/history',
+  path: '/g/$groupId/history',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const GGroupIdRulesRoute = GGroupIdRulesRouteImport.update({
   id: '/g/$groupId/rules',
   path: '/g/$groupId/rules',
@@ -64,28 +71,37 @@ const GGroupIdWelfareRoute = GGroupIdWelfareRouteImport.update({
   path: '/g/$groupId/welfare',
   getParentRoute: () => rootRouteImport,
 } as any)
+const GGroupIdMUserIdRoute = GGroupIdMUserIdRouteImport.update({
+  id: '/g/$groupId/m/$userId',
+  path: '/g/$groupId/m/$userId',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/join/$inviteId': typeof JoinInviteIdRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/receipts/$id': typeof ApiReceiptsIdRoute
+  '/g/$groupId/history': typeof GGroupIdHistoryRoute
   '/g/$groupId/rules': typeof GGroupIdRulesRoute
   '/g/$groupId/unit-trust': typeof GGroupIdUnitTrustRoute
   '/g/$groupId/votes': typeof GGroupIdVotesRoute
   '/g/$groupId/welfare': typeof GGroupIdWelfareRoute
   '/g/$groupId/': typeof GGroupIdIndexRoute
+  '/g/$groupId/m/$userId': typeof GGroupIdMUserIdRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/join/$inviteId': typeof JoinInviteIdRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/receipts/$id': typeof ApiReceiptsIdRoute
+  '/g/$groupId/history': typeof GGroupIdHistoryRoute
   '/g/$groupId/rules': typeof GGroupIdRulesRoute
   '/g/$groupId/unit-trust': typeof GGroupIdUnitTrustRoute
   '/g/$groupId/votes': typeof GGroupIdVotesRoute
   '/g/$groupId/welfare': typeof GGroupIdWelfareRoute
   '/g/$groupId': typeof GGroupIdIndexRoute
+  '/g/$groupId/m/$userId': typeof GGroupIdMUserIdRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -93,11 +109,13 @@ export interface FileRoutesById {
   '/join/$inviteId': typeof JoinInviteIdRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/receipts/$id': typeof ApiReceiptsIdRoute
+  '/g/$groupId/history': typeof GGroupIdHistoryRoute
   '/g/$groupId/rules': typeof GGroupIdRulesRoute
   '/g/$groupId/unit-trust': typeof GGroupIdUnitTrustRoute
   '/g/$groupId/votes': typeof GGroupIdVotesRoute
   '/g/$groupId/welfare': typeof GGroupIdWelfareRoute
   '/g/$groupId/': typeof GGroupIdIndexRoute
+  '/g/$groupId/m/$userId': typeof GGroupIdMUserIdRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -106,33 +124,39 @@ export interface FileRouteTypes {
     | '/join/$inviteId'
     | '/api/auth/$'
     | '/api/receipts/$id'
+    | '/g/$groupId/history'
     | '/g/$groupId/rules'
     | '/g/$groupId/unit-trust'
     | '/g/$groupId/votes'
     | '/g/$groupId/welfare'
     | '/g/$groupId/'
+    | '/g/$groupId/m/$userId'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
     | '/join/$inviteId'
     | '/api/auth/$'
     | '/api/receipts/$id'
+    | '/g/$groupId/history'
     | '/g/$groupId/rules'
     | '/g/$groupId/unit-trust'
     | '/g/$groupId/votes'
     | '/g/$groupId/welfare'
     | '/g/$groupId'
+    | '/g/$groupId/m/$userId'
   id:
     | '__root__'
     | '/'
     | '/join/$inviteId'
     | '/api/auth/$'
     | '/api/receipts/$id'
+    | '/g/$groupId/history'
     | '/g/$groupId/rules'
     | '/g/$groupId/unit-trust'
     | '/g/$groupId/votes'
     | '/g/$groupId/welfare'
     | '/g/$groupId/'
+    | '/g/$groupId/m/$userId'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -140,11 +164,13 @@ export interface RootRouteChildren {
   JoinInviteIdRoute: typeof JoinInviteIdRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
   ApiReceiptsIdRoute: typeof ApiReceiptsIdRoute
+  GGroupIdHistoryRoute: typeof GGroupIdHistoryRoute
   GGroupIdRulesRoute: typeof GGroupIdRulesRoute
   GGroupIdUnitTrustRoute: typeof GGroupIdUnitTrustRoute
   GGroupIdVotesRoute: typeof GGroupIdVotesRoute
   GGroupIdWelfareRoute: typeof GGroupIdWelfareRoute
   GGroupIdIndexRoute: typeof GGroupIdIndexRoute
+  GGroupIdMUserIdRoute: typeof GGroupIdMUserIdRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -184,6 +210,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof GGroupIdIndexRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/g/$groupId/history': {
+      id: '/g/$groupId/history'
+      path: '/g/$groupId/history'
+      fullPath: '/g/$groupId/history'
+      preLoaderRoute: typeof GGroupIdHistoryRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/g/$groupId/rules': {
       id: '/g/$groupId/rules'
       path: '/g/$groupId/rules'
@@ -212,6 +245,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof GGroupIdWelfareRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/g/$groupId/m/$userId': {
+      id: '/g/$groupId/m/$userId'
+      path: '/g/$groupId/m/$userId'
+      fullPath: '/g/$groupId/m/$userId'
+      preLoaderRoute: typeof GGroupIdMUserIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -220,11 +260,13 @@ const rootRouteChildren: RootRouteChildren = {
   JoinInviteIdRoute: JoinInviteIdRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,
   ApiReceiptsIdRoute: ApiReceiptsIdRoute,
+  GGroupIdHistoryRoute: GGroupIdHistoryRoute,
   GGroupIdRulesRoute: GGroupIdRulesRoute,
   GGroupIdUnitTrustRoute: GGroupIdUnitTrustRoute,
   GGroupIdVotesRoute: GGroupIdVotesRoute,
   GGroupIdWelfareRoute: GGroupIdWelfareRoute,
   GGroupIdIndexRoute: GGroupIdIndexRoute,
+  GGroupIdMUserIdRoute: GGroupIdMUserIdRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

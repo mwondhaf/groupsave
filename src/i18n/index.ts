@@ -30,3 +30,14 @@ export const formatDate = (iso: string) =>
 
 export const formatDay = (iso: string) =>
   new Intl.DateTimeFormat('en-UG', { timeZone: 'Africa/Kampala', dateStyle: 'medium' }).format(new Date(iso))
+
+const tz = 'Africa/Kampala'
+/** "March 2026" (long) or "Mar" (short). */
+export const formatMonth = (iso: string, short = false) =>
+  new Intl.DateTimeFormat('en-UG', { timeZone: tz, month: short ? 'short' : 'long', ...(short ? {} : { year: 'numeric' }) }).format(new Date(iso))
+/** A cycle's name on a chart axis: the month for monthly groups, the day for weekly ones. */
+export const cycleLabel = (iso: string, frequency: string) =>
+  frequency === 'MONTHLY' ? formatMonth(iso, true) : new Intl.DateTimeFormat('en-UG', { timeZone: tz, day: 'numeric', month: 'short' }).format(new Date(iso))
+const compact = new Intl.NumberFormat('en-UG', { notation: 'compact', maximumFractionDigits: 1 })
+/** "UGX 1.2M": for tight spaces (chart targets), never for the record itself. */
+export const formatUGXShort = (n: number) => `UGX ${compact.format(n)}`

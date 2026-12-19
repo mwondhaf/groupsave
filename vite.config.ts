@@ -1,4 +1,6 @@
 /// <reference types="vitest/config" />
+import path from 'node:path'
+import tailwindcss from '@tailwindcss/vite'
 import { cloudflare } from '@cloudflare/vite-plugin'
 import { tanstackStart } from '@tanstack/react-start/plugin/vite'
 import react from '@vitejs/plugin-react'
@@ -13,7 +15,9 @@ export default defineConfig({
         // SPA mode: one cached shell renders every page offline (research R11).
         tanstackStart({ spa: { enabled: true } }),
         react(),
+        tailwindcss(),
       ],
+  resolve: { alias: { '@': path.resolve(import.meta.dirname, 'src') } },
   test: {
     environment: 'node',
     include: ['tests/**/*.test.ts'],

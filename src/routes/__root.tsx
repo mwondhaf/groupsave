@@ -1,8 +1,4 @@
 // App shell: email-code sign-in, language switch, online indicator, offline cache and outbox.
-import { Button } from '@ui-sdk/react/button'
-import { Input } from '@ui-sdk/react/input'
-import { OTPInput, OTPInputGroup, OTPInputSlot } from '@ui-sdk/react/otp-input'
-import { OverlayHost } from '@ui-sdk/react/overlays'
 import { useEffect, useState, useSyncExternalStore, type FormEvent, type ReactNode } from 'react'
 import { createRootRoute, HeadContent, Link, Outlet, Scripts } from '@tanstack/react-router'
 import { PersistQueryClientProvider } from '@tanstack/react-query-persist-client'
@@ -10,6 +6,13 @@ import { authClient, cachedUser, cacheUser, UserContext, type CachedUser } from 
 import { call, clearCache, currentUserId, persistOptions, queryClient, send, uploadPhoto } from '../api'
 import { configureOutbox, startOutbox } from '../offline/outbox'
 import { getLanguage, setLanguage, t, type Lang } from '../i18n'
+import { LogOutIcon } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { Field, FieldGroup, FieldLabel } from '@/components/ui/field'
+import { Input } from '@/components/ui/input'
+import { InputOTP, InputOTPGroup, InputOTPSlot } from '@/components/ui/input-otp'
+import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
+import { Alert, AlertDescription } from '@/components/ui/alert'
 import css from '../index.css?url'
 
 export const Route = createRootRoute({
@@ -17,7 +20,7 @@ export const Route = createRootRoute({
     meta: [
       { charSet: 'utf-8' },
       { name: 'viewport', content: 'width=device-width, initial-scale=1' },
-      { name: 'theme-color', content: '#1f6f50' },
+      { name: 'theme-color', content: '#f4f1eb' },
       { title: 'GroupSave' },
     ],
     links: [
@@ -58,7 +61,6 @@ function App() {
       uploadPhoto,
       currentUserId,
       isOnline: () => navigator.onLine,
-      // Queued/sent/rejected items change both the outbox list and, once synced, the register.
       onChange: () => void queryClient.invalidateQueries({ predicate: (q) => q.queryKey[0] === 'outbox' || q.queryKey[0] === 'register' }),
     })
     return startOutbox()
@@ -67,18 +69,14 @@ function App() {
   return (
     <PersistQueryClientProvider client={queryClient} persistOptions={persistOptions}>
       <Gate />
-      {/* Renders ui-sdk confirm() dialogs and toasts opened from anywhere. */}
-      <OverlayHost />
     </PersistQueryClientProvider>
   )
 }
 
-/** Signed in (or offline with a cached user) → the app; otherwise the sign-in form. */
 function Gate() {
   const online = useOnline()
   const session = authClient.useSession()
   const [lang, setLang] = useState<Lang>(getLanguage())
-  // Read after mount: the prerendered shell has no user, so the first render must match it.
   const [user, setUser] = useState<CachedUser | null>(null)
   useEffect(() => setUser(cachedUser()), [])
 
@@ -91,7 +89,6 @@ function Gate() {
       setUser(next)
       if (u.locale && u.locale !== getLanguage()) changeLanguage(u.locale as Lang, false)
     } else if (!session.error && navigator.onLine) {
-      // The server says no session: forget the cached user (keep it when we simply can't reach the server).
       cacheUser(null)
       setUser(null)
     }
@@ -104,7 +101,6 @@ function Gate() {
   function changeLanguage(l: Lang, save = true) {
     setLanguage(l)
     setLang(l)
-    // Saved on the profile so the choice follows the user to other phones (FR-021); fine to fail offline.
     if (save) call('setLocale', { locale: l }).catch(() => {})
   }
 
@@ -115,18 +111,27 @@ function Gate() {
     await authClient.signOut()
   }
 
-  if (!user && session.isPending) return <p className="app">{t('app.loading')}</p>
+  if (!user && session.isPending) return <p className="px-6 pt-16 text-muted-foreground">{t('app.loading')}</p>
   return (
-    <div key={lang} className="app">
-      <header className="row spread noprint">
-        <Link to="/" className="brand">{t('app.name')}</Link>
-        <span className="row">
-          <span className={online ? 'dot on' : 'dot off'} title={online ? 'online' : 'offline'} />
-          <select aria-label={t('app.language')} value={lang} onChange={(e) => changeLanguage(e.target.value as Lang)}>
-            <option value="en">English</option>
-            <option value="lg">Luganda</option>
-          </select>
-          {user && <Button className="link" onClick={() => void signOut()}>{t('app.signOut')}</Button>}
+    <div key={lang} className="mx-auto flex w-full max-w-[640px] flex-col gap-8 px-6 pt-14 pb-20">
+      <header className="noprint flex items-end justify-between gap-4">
+        <Link to="/" className="flex flex-col gap-2">
+          <span className="font-serif text-4xl leading-none tracking-tight text-foreground sm:text-5xl">
+            Group<em className="text-primary italic">Save</em>
+          </span>
+          <span className="text-[0.7rem] tracking-[0.14em] text-muted-foreground uppercase">Group savings</span>
+        </Link>
+        <span className="flex items-center gap-2">
+          <span className={online ? 'size-2 rounded-full bg-primary' : 'size-2 rounded-full bg-destructive'} role="status" aria-label={online ? 'online' : 'offline'} />
+          <NativeSelect aria-label={t('app.language')} value={lang} onChange={(e) => changeLanguage(e.target.value as Lang)} size="sm" className="w-28 shrink-0">
+            <NativeSelectOption value="en">English</NativeSelectOption>
+            <NativeSelectOption value="lg">Luganda</NativeSelectOption>
+          </NativeSelect>
+          {user && (
+            <Button variant="ghost" size="sm" onClick={() => void signOut()} aria-label={t('app.signOut')}>
+              <LogOutIcon className="sm:hidden" /><span className="hidden sm:inline">{t('app.signOut')}</span>
+            </Button>
+          )}
         </span>
       </header>
       {user ? (
@@ -140,30 +145,28 @@ function Gate() {
   )
 }
 
-/** A sign-in in progress. Phones often reload a background tab while the user reads the code
- *  in their mail app, so it lives in sessionStorage (this tab only) until the code expires. */
 interface Pending {
   email: string
   sentAt: number
   otp?: string
 }
 const PENDING = 'groupsave.signin'
-const CODE_TTL = 5 * 60_000 // emailOTP expiresIn (src/server/auth.server.ts)
+const CODE_TTL = 5 * 60_000
 
 function loadPending(): Pending | null {
   try {
     const p = JSON.parse(sessionStorage.getItem(PENDING) ?? 'null') as Pending | null
     return p && Date.now() - p.sentAt < CODE_TTL ? p : null
   } catch {
-    return null // no sessionStorage (server render) or bad JSON
+    return null
   }
 }
 const savePending = (p: Pending | null) => (p ? sessionStorage.setItem(PENDING, JSON.stringify(p)) : sessionStorage.removeItem(PENDING))
 
-/** Email → 6-digit code → session. Unknown emails get an account on first sign-in. */
 function SignIn({ online, onDone }: { online: boolean; onDone: () => void }) {
   const [pending] = useState(loadPending)
   const [email, setEmail] = useState(pending?.email ?? '')
+  const [otp, setOtp] = useState(pending?.otp ?? '')
   const [sent, setSent] = useState(!!pending)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string>()
@@ -172,9 +175,8 @@ function SignIn({ online, onDone }: { online: boolean; onDone: () => void }) {
     e.preventDefault()
     setBusy(true)
     setError(undefined)
-    const f = new FormData(e.currentTarget)
     const res = sent
-      ? await authClient.signIn.emailOtp({ email, otp: String(f.get('otp')).trim() })
+      ? await authClient.signIn.emailOtp({ email, otp: otp.trim() })
       : await authClient.emailOtp.sendVerificationOtp({ email, type: 'sign-in' })
     setBusy(false)
     if (res.error) return setError(sent ? t('auth.failed') : (res.error.message ?? t('error.UNKNOWN')))
@@ -187,42 +189,43 @@ function SignIn({ online, onDone }: { online: boolean; onDone: () => void }) {
     }
   }
 
-  if (!online) return <main><p className="error">{t('auth.offline')}</p></main>
+  if (!online) return <Alert variant="destructive"><AlertDescription>{t('auth.offline')}</AlertDescription></Alert>
   return (
-    <main>
-      <h1>{t('auth.title')}</h1>
-      {error && <p role="alert" className="error">{error}</p>}
-      <form onSubmit={submit} className="form">
-        {!sent ? (
-          <label>
-            {t('auth.email')}
-            <Input type="email" required autoComplete="email" value={email} onValueChange={(v) => setEmail(v.trim().toLowerCase())} />
-          </label>
-        ) : (
-          <>
-            <p>{t('auth.codeSent', { email })}</p>
-            {/* 6 digit boxes; pasting or SMS/email autofill fills them all. Submits as `otp`. */}
-            <OTPInput
-              name="otp"
-              autoFocus
-              aria-label={t('auth.code')}
-              className="otp"
-              defaultValue={pending?.otp}
-              onValueChange={(otp) => {
-                const p = loadPending()
-                if (p) savePending({ ...p, otp })
-              }}
-            >
-              <OTPInputGroup>
-                {[0, 1, 2, 3, 4, 5].map((i) => <OTPInputSlot key={i} index={i} />)}
-              </OTPInputGroup>
-            </OTPInput>
-          </>
-        )}
-        <div className="row">
-          <Button type="submit" disabled={busy}>{sent ? t('auth.signIn') : t('auth.sendCode')}</Button>
-          {sent && <Button type="button" className="secondary" onClick={() => { savePending(null); setSent(false) }}>{t('auth.otherEmail')}</Button>}
-        </div>
+    <main className="flex flex-col gap-6">
+      <h1 className="font-serif text-4xl tracking-tight text-balance">{t('auth.title')}</h1>
+      {error && <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}
+      <form onSubmit={submit}>
+        <FieldGroup>
+          {!sent ? (
+            <Field>
+              <FieldLabel htmlFor="email">{t('auth.email')}</FieldLabel>
+              <Input id="email" type="email" required autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value.trim().toLowerCase())} />
+            </Field>
+          ) : (
+            <Field>
+              <FieldLabel>{t('auth.code')}</FieldLabel>
+              <p className="text-sm text-muted-foreground">{t('auth.codeSent', { email })}</p>
+              <InputOTP
+                maxLength={6}
+                aria-label={t('auth.code')}
+                value={otp}
+                onChange={(value) => {
+                  setOtp(value)
+                  const p = loadPending()
+                  if (p) savePending({ ...p, otp: value })
+                }}
+              >
+                <InputOTPGroup>
+                  {[0, 1, 2, 3, 4, 5].map((i) => <InputOTPSlot key={i} index={i} />)}
+                </InputOTPGroup>
+              </InputOTP>
+            </Field>
+          )}
+          <div className="flex flex-wrap items-center gap-2">
+            <Button type="submit" size="lg" className="min-h-11" disabled={busy}>{sent ? t('auth.signIn') : t('auth.sendCode')}</Button>
+            {sent && <Button type="button" variant="secondary" size="lg" className="min-h-11" onClick={() => { savePending(null); setSent(false); setOtp('') }}>{t('auth.otherEmail')}</Button>}
+          </div>
+        </FieldGroup>
       </form>
     </main>
   )

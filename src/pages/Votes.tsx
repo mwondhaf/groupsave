@@ -1,7 +1,11 @@
 // Votes (T039, FR-004a): open proposals with tally and countdown, voting, new proposals, history.
-import { Button } from '@ui-sdk/react/button'
-import { Input } from '@ui-sdk/react/input'
-import { Textarea } from '@ui-sdk/react/textarea'
+import { Alert, AlertDescription } from '@/components/ui/alert'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import { Card, CardContent } from '@/components/ui/card'
+import { Empty, EmptyDescription, EmptyHeader } from '@/components/ui/empty'
+import { Input } from '@/components/ui/input'
+import { Textarea } from '@/components/ui/textarea'
 import { useState, type FormEvent } from 'react'
 import { errorText, useCall, useRegister, type Membership, type Proposal, type Register } from '../api'
 import { isYearOld, PROPOSAL_KINDS, RULE_FIELDS, votesNeeded, type ProposalKind } from '../server/rules'
@@ -38,61 +42,61 @@ export default function Votes({ groupId, userId }: { groupId: string; userId: st
   const past = sorted.filter((p) => p.status !== 'OPEN')
 
   return (
-    <main>
+    <main className="flex flex-col gap-4">
       <GroupNav groupId={groupId} />
-      <h1>{t('votes.title')}</h1>
-      {action.error && <p role="alert" className="error">{errorText(action.error)}</p>}
+      <h1 className="font-serif text-4xl tracking-tight">{t('votes.title')}</h1>
+      {action.error && <Alert variant="destructive"><AlertDescription>{errorText(action.error)}</AlertDescription></Alert>}
 
-      <h2>{t('votes.open')}</h2>
-      {open.length === 0 && <p className="empty">{t('votes.none')}</p>}
-      <ul className="list">
+      <h2 className="font-serif text-2xl">{t('votes.open')}</h2>
+      {open.length === 0 && <Empty><EmptyHeader><EmptyDescription>{t('votes.none')}</EmptyDescription></EmptyHeader></Empty>}
+      <div className="flex flex-col gap-2">
         {open.map((p) => {
           const mine = reg.votes.find((v) => v.proposalId === p.id && v.userId === userId)
           const eligible = p.eligibleUserIds.includes(userId)
           return (
-            <li key={p.id}>
-              <strong>{describe(p, name)}</strong>
-              <small className="hint">
+            <Card key={p.id}><CardContent className="flex flex-col gap-2">
+              <strong className="font-serif text-lg">{describe(p, name)}</strong>
+              <p className="text-xs tracking-wide text-muted-foreground uppercase">
                 {t('votes.tally', { yes: p.yesCount, no: p.noCount, needed: votesNeeded(p.eligibleCount), eligible: p.eligibleCount })}
                 {' · '}{t('votes.closes', { date: formatDate(p.closesAt) })}
-              </small>
+              </p>
               {mine ? (
-                <em>{t('votes.voted', { choice: mine.yes ? t('votes.yes') : t('votes.no') })}</em>
+                <Badge variant="outline">{t('votes.voted', { choice: mine.yes ? t('votes.yes') : t('votes.no') })}</Badge>
               ) : !eligible ? (
-                <small className="hint">{t('votes.notEligible')}</small>
+                <p className="text-sm text-muted-foreground">{t('votes.notEligible')}</p>
               ) : (
-                <div className="row">
+                <div className="flex flex-wrap gap-2">
                   {/* Votes are online-only: the result has to be immediate (research R14). */}
                   <Button disabled={action.isPending || !navigator.onLine} onClick={() => action.mutate({ name: 'vote', args: { proposalId: p.id, yes: true } })}>{t('votes.yes')}</Button>
-                  <Button className="secondary" disabled={action.isPending || !navigator.onLine} onClick={() => action.mutate({ name: 'vote', args: { proposalId: p.id, yes: false } })}>{t('votes.no')}</Button>
-                  {!navigator.onLine && <small className="hint">{t('votes.offline')}</small>}
+                  <Button variant="secondary" disabled={action.isPending || !navigator.onLine} onClick={() => action.mutate({ name: 'vote', args: { proposalId: p.id, yes: false } })}>{t('votes.no')}</Button>
+                  {!navigator.onLine && <p className="text-sm text-muted-foreground">{t('votes.offline')}</p>}
                 </div>
               )}
-            </li>
+            </CardContent></Card>
           )
         })}
-      </ul>
+      </div>
 
       {reg.members.some((m) => m.userId === userId && (m.status === 'ACTIVE' || m.status === 'EXITING')) && (
         <NewProposal reg={reg} onSubmit={(kind, payload) => action.mutate({ name: 'propose', args: { groupId, kind, payload: JSON.stringify(payload) } })} busy={action.isPending} />
       )}
 
-      <h2>{t('votes.history')}</h2>
-      <ul className="list">
+      <h2 className="font-serif text-2xl">{t('votes.history')}</h2>
+      <div className="flex flex-col gap-2">
         {past.map((p) => (
-          <li key={p.id}>
-            <div className="row spread">
-              <span>{describe(p, name)}</span>
-              <em>{t(`votes.status.${p.status}`)}</em>
+          <Card key={p.id}><CardContent className="flex flex-col gap-1">
+            <div className="flex items-center justify-between gap-2">
+              <span className="font-serif">{describe(p, name)}</span>
+              <Badge variant="outline">{t(`votes.status.${p.status}`)}</Badge>
             </div>
-            <small className="hint">
+            <p className="text-xs tracking-wide text-muted-foreground uppercase">
               {t('votes.tally', { yes: p.yesCount, no: p.noCount, needed: votesNeeded(p.eligibleCount), eligible: p.eligibleCount })}
               {p.decidedAt && ` · ${formatDate(p.decidedAt)}`}
-            </small>
-            {p.result && <small className="error">{t('votes.result', { reason: t(`error.${p.result}`, { detail: '' }) })}</small>}
-          </li>
+            </p>
+            {p.result && <p className="text-sm text-destructive">{t('votes.result', { reason: t(`error.${p.result}`, { detail: '' }) })}</p>}
+          </CardContent></Card>
         ))}
-      </ul>
+      </div>
     </main>
   )
 }
@@ -133,7 +137,7 @@ function NewProposal({ reg, onSubmit, busy }: { reg: Register; onSubmit: (kind: 
   )
 
   return (
-    <form className="form" onSubmit={submit}>
+    <form className="flex flex-col gap-3" onSubmit={submit}>
       <h2>{t('votes.new')}</h2>
       <label>
         {t('votes.kind')}

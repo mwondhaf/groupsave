@@ -1,7 +1,12 @@
 // Constitution, members and roles, invites, and the payout-order draw (T031).
-import { Button } from '@ui-sdk/react/button'
-import { Checkbox, CheckboxIndicator } from '@ui-sdk/react/checkbox'
-import { Input } from '@ui-sdk/react/input'
+import { Alert, AlertDescription } from '@/components/ui/alert'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import { Card, CardContent } from '@/components/ui/card'
+import { Checkbox } from '@/components/ui/checkbox'
+import { Field, FieldGroup, FieldLabel } from '@/components/ui/field'
+import { Input } from '@/components/ui/input'
+import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { useState, type FormEvent } from 'react'
 import { Link } from '@tanstack/react-router'
 import { errorText, useCall, useRegister } from '../api'
@@ -38,44 +43,45 @@ export default function Rules({ groupId, userId }: { groupId: string; userId: st
   }
 
   return (
-    <main>
+    <main className="flex flex-col gap-4">
       <GroupNav groupId={groupId} />
-      <h1>{group.name} — {t('rules.title')}</h1>
-      <p className="hint">{t('rules.version', { v: c.version })}</p>
-      {action.error && <p role="alert" className="error">{errorText(action.error)}</p>}
+      <h1 className="font-serif text-4xl tracking-tight text-balance">{group.name} — {t('rules.title')}</h1>
+      <p className="text-xs tracking-wide text-muted-foreground uppercase">{t('rules.version', { v: c.version })}</p>
+      {action.error && <Alert variant="destructive"><AlertDescription>{errorText(action.error)}</AlertDescription></Alert>}
 
-      <dl className="facts">
-        <dt>{t('form.contribution')}</dt><dd>{formatUGX(c.contributionAmount)} · {t(`freq.${c.frequency}`)}</dd>
-        <dt>{t('form.deadlineDays')}</dt><dd>{c.deadlineDayOffset}</dd>
-        <dt>{t('form.lateFine')}</dt><dd>{formatUGX(c.lateFine)}</dd>
-        <dt>{t('form.levy')}</dt><dd>{formatUGX(c.welfareLevy)}</dd>
-        <dt>{t('form.signatories')}</dt><dd>{c.signatoriesRequired}</dd>
-        {c.exitRules && (<><dt>{t('form.exitRules')}</dt><dd>{c.exitRules}</dd></>)}
-      </dl>
+      <Card>
+        <CardContent className="flex flex-col gap-3">
+          <p className="flex flex-col gap-1"><span className="text-xs tracking-wide text-muted-foreground uppercase">{t('form.contribution')}</span><span>{formatUGX(c.contributionAmount)} · {t(`freq.${c.frequency}`)}</span></p>
+          <p className="flex flex-col gap-1"><span className="text-xs tracking-wide text-muted-foreground uppercase">{t('form.deadlineDays')}</span><span>{c.deadlineDayOffset}</span></p>
+          <p className="flex flex-col gap-1"><span className="text-xs tracking-wide text-muted-foreground uppercase">{t('form.lateFine')}</span><span>{formatUGX(c.lateFine)}</span></p>
+          <p className="flex flex-col gap-1"><span className="text-xs tracking-wide text-muted-foreground uppercase">{t('form.levy')}</span><span>{formatUGX(c.welfareLevy)}</span></p>
+          <p className="flex flex-col gap-1"><span className="text-xs tracking-wide text-muted-foreground uppercase">{t('form.signatories')}</span><span>{c.signatoriesRequired}</span></p>
+          {c.exitRules && <p className="flex flex-col gap-1"><span className="text-xs tracking-wide text-muted-foreground uppercase">{t('form.exitRules')}</span><span>{c.exitRules}</span></p>}
+        </CardContent>
+      </Card>
 
-      <h2>{t('rules.members')} ({members.length})</h2>
-      <ul className="list">
+      <h2 className="font-serif text-2xl">{t('rules.members')} ({members.length})</h2>
+      <div className="flex flex-col gap-2">
         {members.map((m) => (
-          <li key={m.userId}>
-            {m.displayName} · {t(`role.${m.role}`)} · {t(`status.${m.status}`)}
-            {treasurer && !started && (
-              <select
-                aria-label={t('rules.makeRole')}
-                value={m.role}
-                onChange={(e) => action.mutate({ name: 'assignRole', args: { groupId, userId: m.userId, role: e.target.value } })}
-              >
-                {['MEMBER', 'TREASURER', 'SIGNATORY'].map((r) => <option key={r} value={r}>{t(`role.${r}`)}</option>)}
-              </select>
-            )}
-          </li>
+          <Card key={m.userId}>
+            <CardContent className="flex flex-wrap items-center justify-between gap-2">
+              <span className="font-serif text-lg">{m.displayName}</span>
+              <span className="flex flex-wrap gap-1"><Badge variant="outline">{t(`role.${m.role}`)}</Badge><Badge variant="secondary">{t(`status.${m.status}`)}</Badge></span>
+              {treasurer && !started && (
+                <NativeSelect aria-label={t('rules.makeRole')} value={m.role} onChange={(e) => action.mutate({ name: 'assignRole', args: { groupId, userId: m.userId, role: e.target.value } })}>
+                  {['MEMBER', 'TREASURER', 'SIGNATORY'].map((r) => <NativeSelectOption key={r} value={r}>{t(`role.${r}`)}</NativeSelectOption>)}
+                </NativeSelect>
+              )}
+            </CardContent>
+          </Card>
         ))}
-      </ul>
+      </div>
 
       {(c.payoutOrder?.length ?? 0) > 0 && (
         <>
-          <h2>{t('rules.payoutOrder')}</h2>
-          <ol>{c.payoutOrder!.filter(Boolean).map((u) => <li key={u}>{name(u!)}</li>)}</ol>
-          {c.lotterySeed && <p className="hint">{t('rules.seed', { seed: c.lotterySeed })}</p>}
+          <h2 className="font-serif text-2xl">{t('rules.payoutOrder')}</h2>
+          <ol className="list-decimal pl-5">{c.payoutOrder!.filter(Boolean).map((u) => <li key={u}>{name(u!)}</li>)}</ol>
+          {c.lotterySeed && <p className="text-xs tracking-wide text-muted-foreground uppercase">{t('rules.seed', { seed: c.lotterySeed })}</p>}
         </>
       )}
 
@@ -83,18 +89,14 @@ export default function Rules({ groupId, userId }: { groupId: string; userId: st
 
       {/* FR-012 phase 3: a member may have their own payout invested instead of paid out. */}
       {me && me.status !== 'EXITED' && isYearOld(group.startedAt, new Date()) && (
-        <label className="row">
+        <Field orientation="horizontal">
           <Checkbox
             checked={!!me.investPayout}
             disabled={action.isPending || !navigator.onLine}
             onCheckedChange={(checked) => action.mutate({ name: 'setInvestPayout', args: { groupId, investPayout: checked === true } })}
-          >
-            <CheckboxIndicator>
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5" /></svg>
-            </CheckboxIndicator>
-          </Checkbox>
-          {t('rules.investPayout')}
-        </label>
+          />
+          <FieldLabel>{t('rules.investPayout')}</FieldLabel>
+        </Field>
       )}
 
       {treasurer && (
@@ -102,23 +104,28 @@ export default function Rules({ groupId, userId }: { groupId: string; userId: st
           {!started && (
             <Button disabled={action.isPending} onClick={() => action.mutate({ name: 'drawPayoutOrder', args: { groupId } })}>{t('rules.draw')}</Button>
           )}
-          <form onSubmit={invite} className="form">
-            <h2>{t('rules.invite')}</h2>
-            <label>{t('rules.inviteEmail')}<Input name="email" type="email" /></label>
-            <label>
-              {t('rules.makeRole')}
-              <select name="role" defaultValue="MEMBER">
-                {['MEMBER', 'TREASURER', 'SIGNATORY'].map((r) => <option key={r} value={r}>{t(`role.${r}`)}</option>)}
-              </select>
-            </label>
-            <Button type="submit" disabled={action.isPending}>{t('rules.invite')}</Button>
+          <form onSubmit={invite}>
+            <FieldGroup>
+            <h2 className="font-serif text-2xl">{t('rules.invite')}</h2>
+            <Field>
+              <FieldLabel htmlFor="invite-email">{t('rules.inviteEmail')}</FieldLabel>
+              <Input id="invite-email" name="email" type="email" />
+            </Field>
+            <Field>
+              <FieldLabel htmlFor="invite-role">{t('rules.makeRole')}</FieldLabel>
+              <NativeSelect id="invite-role" name="role" defaultValue="MEMBER" className="w-full">
+                {['MEMBER', 'TREASURER', 'SIGNATORY'].map((r) => <NativeSelectOption key={r} value={r}>{t(`role.${r}`)}</NativeSelectOption>)}
+              </NativeSelect>
+            </Field>
+            <Button type="submit" size="lg" className="min-h-11" disabled={action.isPending}>{t('rules.invite')}</Button>
+            </FieldGroup>
           </form>
           {link && (
-            <p>
-              {t('rules.inviteLink')} <code className="break">{link}</code>{' '}
+            <p className="text-sm">
+              {t('rules.inviteLink')} <code className="break-all">{link}</code>{' '}
               {/* The clipboard API needs https or localhost; on plain http the link can still be selected. */}
               {navigator.clipboard && (
-                <Button className="secondary" onClick={() => navigator.clipboard.writeText(link).then(() => setCopied(true))}>
+                <Button variant="secondary" onClick={() => navigator.clipboard.writeText(link).then(() => setCopied(true))}>
                   {copied ? t('rules.copied') : t('rules.copy')}
                 </Button>
               )}

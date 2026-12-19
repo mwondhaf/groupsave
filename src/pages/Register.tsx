@@ -1,7 +1,15 @@
 // The group register: cycle, pot, who owes what, the ledger, and the treasurer's actions (T032, T033).
-import { confirm as ask } from '@ui-sdk/react/alert-dialog'
-import { Button } from '@ui-sdk/react/button'
-import { Input } from '@ui-sdk/react/input'
+import { Alert, AlertDescription } from '@/components/ui/alert'
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { Avatar, AvatarFallback } from '@/components/ui/avatar'
+import { Bars } from '@/components/charts'
+import { ChevronRightIcon } from 'lucide-react'
+import { Field, FieldGroup, FieldLabel } from '@/components/ui/field'
+import { Input } from '@/components/ui/input'
+import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { useState, type FormEvent } from 'react'
 import { Link } from '@tanstack/react-router'
 import { errorText, queueWrite, receiptUrl, useRegister, type LedgerRow, type Membership, type Register as Reg } from '../api'
@@ -10,7 +18,9 @@ import GroupNav from './GroupNav'
 import {
   cyclesWithoutPayoutTo, investedThisCycle, isReversed, METHODS, owes, owesTotal, payoutAllowed, pot, refundDue, txnRequired, welfare,
 } from '../server/rules'
-import { formatDate, formatDay, formatUGX, t } from '../i18n'
+import { cycleLabel, formatDate, formatDay, formatMonth, formatUGX, t } from '../i18n'
+import { cycleStats, memberTotals } from '../lib/stats'
+import { initials } from './Member'
 import { resizeImage } from '../lib/resizeImage'
 import { buildCycleSummary, shareToWhatsApp } from '../lib/share'
 
@@ -49,6 +59,7 @@ function exportCsv(reg: Reg, name: (id?: string | null) => string) {
 export default function Register({ groupId, userId }: { groupId: string; userId: string }) {
   const { reg, offlineSince, outbox, error: loadError } = useRegister(groupId)
   const [paying, setPaying] = useState<string>() // member userId the payment form is open for
+  const [leaving, setLeaving] = useState<Row | null>(null)
   const [error, setError] = useState<string>()
 
   if (!reg) return <p>{loadError ?? t('app.loading')}</p>
@@ -58,6 +69,8 @@ export default function Register({ groupId, userId }: { groupId: string; userId:
   const treasurer = me?.role === 'TREASURER'
   const cycle = cycles.find((x) => x.number === group.currentCycle)
   const rows = memberRows(reg)
+  const meRow = rows.find((r) => r.userId === userId)
+  const stats = cycleStats(cycles, members, entries, c.contributionAmount)
   const potNow = cycle ? pot(entries, cycle.number) : 0
   const canPayOut = !!cycle && payoutAllowed(members, entries, cycle.number, c.contributionAmount)
 
@@ -111,90 +124,120 @@ export default function Register({ groupId, userId }: { groupId: string; userId:
     )
 
   return (
-    <main>
+    <main className="flex flex-col gap-4">
       <GroupNav groupId={groupId} />
-      <h1>{group.name}</h1>
-      {offlineSince && <p className="banner">{t('app.offline', { time: formatDate(offlineSince) })}</p>}
-      {(error || loadError) && <p role="alert" className="error">{error ?? loadError}</p>}
+      <h1 className="font-serif text-4xl tracking-tight text-balance">{group.name}</h1>
+      {offlineSince && <Alert><AlertDescription>{t('app.offline', { time: formatDate(offlineSince) })}</AlertDescription></Alert>}
+      {(error || loadError) && <Alert variant="destructive"><AlertDescription>{error ?? loadError}</AlertDescription></Alert>}
 
       {!cycle ? (
         <p>{t('reg.noCycle')} <Link to="/g/$groupId/rules" params={{ groupId }}>{t('rules.title')}</Link></p>
       ) : (
         <>
-          <p>{t('reg.cycle', { n: cycle.number, name: name(cycle.recipientUserId), deadline: formatDay(cycle.deadline) })}</p>
-          <div className="totals">
-            <div><span>{t('reg.pot')}</span><strong>{formatUGX(potNow)}</strong></div>
-            <div><span>{t('reg.welfare')}</span><strong>{formatUGX(welfare(entries))}</strong></div>
+          <p className="text-xs tracking-wide text-muted-foreground uppercase">{t('reg.cycle', { n: cycle.number, name: name(cycle.recipientUserId), deadline: formatDay(cycle.deadline) })}</p>
+          <div className="grid grid-cols-2 gap-2">
+            <Card><CardContent className="flex flex-col gap-1"><span className="text-xs tracking-wide text-muted-foreground uppercase">{t('reg.pot')}</span><strong className="font-serif text-3xl">{formatUGX(potNow)}</strong></CardContent></Card>
+            <Card><CardContent className="flex flex-col gap-1"><span className="text-xs tracking-wide text-muted-foreground uppercase">{t('reg.welfare')}</span><strong className="font-serif text-3xl">{formatUGX(welfare(entries))}</strong></CardContent></Card>
           </div>
-          <div className="row noprint">
-            <Button className="secondary" onClick={share}>{t('reg.share')}</Button>
-            <Button className="secondary" onClick={() => exportCsv(reg, name)}>{t('reg.export')}</Button>
-            <Button className="secondary" onClick={() => window.print()}>{t('reg.print')}</Button>
+          <div className="noprint flex flex-wrap gap-2">
+            <Button variant="secondary" onClick={share}>{t('reg.share')}</Button>
+            <Button variant="secondary" onClick={() => exportCsv(reg, name)}>{t('reg.export')}</Button>
+            <Button variant="secondary" onClick={() => window.print()}>{t('reg.print')}</Button>
           </div>
+          {meRow && <Standing groupId={groupId} row={meRow} saved={memberTotals(entries, meRow.userId).saved} />}
+          {stats.length > 0 && (
+            <Card>
+              <CardHeader>
+                <CardDescription className="text-xs tracking-wide uppercase">{t('hist.collected')}</CardDescription>
+                <CardTitle className="text-sm font-normal text-muted-foreground">{t('hist.paidOf', { paid: stats[stats.length - 1]!.paidCount, due: stats[stats.length - 1]!.dueCount })} · {formatMonth(cycle.startsAt)}</CardTitle>
+              </CardHeader>
+              <CardContent className="flex flex-col gap-3">
+                <Bars
+                  data={stats.slice(-12).map((s) => ({ key: s.number, label: cycleLabel(s.startsAt, c.frequency), value: s.collected, current: s.number === cycle.number, detail: t('hist.paidOf', { paid: s.paidCount, due: s.dueCount }) }))}
+                  target={stats[stats.length - 1]!.expected}
+                  targetLabel={t('hist.target')}
+                  format={formatUGX}
+                  height={88}
+                />
+                <Link to="/g/$groupId/history" params={{ groupId }} className="inline-flex items-center gap-1 self-end text-xs tracking-wide text-primary uppercase">
+                  {t('hist.open')}<ChevronRightIcon className="size-3.5" />
+                </Link>
+              </CardContent>
+            </Card>
+          )}
         </>
       )}
 
       {outbox.length > 0 && (
-        <ul className="list outbox">
+        <div className="flex flex-col gap-2">
           {outbox.map((i) => <OutboxRow key={i.id} item={i} name={name} />)}
-        </ul>
+        </div>
       )}
 
-      <ul className="list members">
+      <div className="flex flex-col gap-2">
         {rows.map((m) => (
-          <li key={m.userId} className={m.late ? 'late' : undefined}>
-            <div className="row spread">
-              <strong>{m.displayName}</strong>
-              <span>
-                {m.status !== 'ACTIVE' && <em>{t(`status.${m.status}`)} · </em>}
-                {m.total === 0 ? (cycle && m.status !== 'EXITED' && m.status !== 'WAITING' ? <span className="pill ok">{t('reg.paidInFull')}</span> : '') : (
+          <Card key={m.userId}>
+            <CardContent className="flex flex-col gap-2">
+            <div className="flex items-center justify-between gap-2">
+              <Link to="/g/$groupId/m/$userId" params={{ groupId, userId: m.userId }} className="group/name flex min-w-0 items-center gap-2">
+                <Avatar size="sm"><AvatarFallback className="text-[0.65rem]">{initials(m.displayName)}</AvatarFallback></Avatar>
+                <strong className="truncate font-serif text-lg underline-offset-4 group-hover/name:underline">{m.displayName}</strong>
+              </Link>
+              <span className="flex flex-wrap items-center justify-end gap-1 text-sm">
+                {m.status !== 'ACTIVE' && <Badge variant="outline">{t(`status.${m.status}`)}</Badge>}
+                {m.total === 0 ? (cycle && m.status !== 'EXITED' && m.status !== 'WAITING' ? <Badge>{t('reg.paidInFull')}</Badge> : '') : (
                   <>
-                    {m.late && <><span className="pill late">{t('reg.late')}</span>{' '}</>}
+                    {m.late && <Badge variant="destructive">{t('reg.late')}</Badge>}
                     {t('reg.owes')} {formatUGX(m.total)}
                   </>
                 )}
-                {m.refund > 0 && ` · ${t('reg.refundDue', { amount: formatUGX(m.refund) })}`}
-                {m.invested > 0 && ` · ${t('reg.invested', { amount: formatUGX(m.invested) })}`}
               </span>
             </div>
             {m.total > 0 && (
-              <small className="hint">
+              <p className="text-xs tracking-wide text-muted-foreground uppercase">
                 {[
                   m.owed.contribution && t('reg.contributionOwed', { amount: formatUGX(m.owed.contribution) }),
                   m.owed.levy && t('reg.levyOwed', { amount: formatUGX(m.owed.levy) }),
                   m.owed.fines && t('reg.finesOwed', { amount: formatUGX(m.owed.fines) }),
                   m.owed.cover && t('reg.coverOwed', { amount: formatUGX(m.owed.cover) }),
                 ].filter(Boolean).join(' · ')}
-              </small>
+              </p>
+            )}
+            {(m.refund > 0 || m.invested > 0) && (
+              <p className="text-xs text-muted-foreground">
+                {m.refund > 0 && t('reg.refundDue', { amount: formatUGX(m.refund) })}
+                {m.invested > 0 && ` · ${t('reg.invested', { amount: formatUGX(m.invested) })}`}
+              </p>
             )}
             {treasurer && cycle && (
-              <div className="row noprint">
+              <div className="noprint flex flex-wrap gap-2">
                 {m.total > 0 && paying !== m.userId && <Button onClick={() => setPaying(m.userId)}>{t('reg.recordPayment')}</Button>}
                 {m.refund > 0 && (
-                  <Button className="secondary" onClick={() => {
+                  <Button variant="secondary" onClick={() => {
                     const amount = Number(prompt(t('pay.amount'), String(m.refund)))
                     if (amount > 0) void queue('recordEntry', { type: 'REFUND', userId: m.userId, amount, paymentMethod: 'CASH' })
                   }}>{t('reg.recordRefund')}</Button>
                 )}
                 {(m.status === 'ACTIVE' || m.status === 'WAITING') && m.userId !== userId && (
-                  <Button className="secondary" onClick={() => confirmThen(t('reg.exitConfirm', { name: m.displayName }), () => queue('exitMember', { userId: m.userId }))}>
-                    {t('reg.exit')}
-                  </Button>
+                  <Button variant="secondary" onClick={() => setLeaving(m)}>{t('reg.exit')}</Button>
                 )}
               </div>
             )}
             {paying === m.userId && (
-              <form className="form" onSubmit={(e) => submitPayment(e, m)}>
-                <PaymentFields m={m} />
-                <div className="row">
-                  <Button type="submit">{t('form.save')}</Button>
-                  <Button type="button" className="secondary" onClick={() => setPaying(undefined)}>{t('form.cancel')}</Button>
-                </div>
+              <form onSubmit={(e) => submitPayment(e, m)}>
+                <FieldGroup>
+                  <PaymentFields m={m} />
+                  <div className="flex flex-wrap gap-2">
+                    <Button type="submit">{t('form.save')}</Button>
+                    <Button type="button" variant="secondary" onClick={() => setPaying(undefined)}>{t('form.cancel')}</Button>
+                  </div>
+                </FieldGroup>
               </form>
             )}
-          </li>
+            </CardContent>
+          </Card>
         ))}
-      </ul>
+      </div>
 
       {treasurer && cycle && (
         <Button
@@ -205,62 +248,80 @@ export default function Register({ groupId, userId }: { groupId: string; userId:
           {t('reg.recordPayout', { amount: formatUGX(potNow) })}
         </Button>
       )}
-      {treasurer && cycle && !canPayOut && <p className="hint">{t('error.PAYOUT_BLOCKED')}</p>}
+      {treasurer && cycle && !canPayOut && <p className="text-sm text-muted-foreground">{t('error.PAYOUT_BLOCKED')}</p>}
 
-      <h2>{t('reg.ledger')}</h2>
-      <ul className="list ledger">
+      <h2 className="font-serif text-2xl">{t('reg.ledger')}</h2>
+      <div className="flex flex-col gap-2">
         {[...groups.entries()].map(([k, parts]) => {
           const first = parts[0]
+          if (!first) return null
           const reversed = isReversed(entries, first.id)
           return (
-            <li key={k} className={reversed ? 'reversed' : undefined}>
-              <div className="row spread">
-                <span>{name(first.userId)} · {parts.map((p) => `${t(`type.${p.type}`)} ${formatUGX(p.amount)}`).join(' + ')}</span>
-                {reversed && <em>{t('reg.reversed')}</em>}
+            <Card key={k}>
+              <CardContent className="flex flex-col gap-1">
+              <div className="flex items-center justify-between gap-2">
+                <span className={reversed ? 'text-muted-foreground line-through' : undefined}>{name(first.userId)} · {parts.map((p) => `${t(`type.${p.type}`)} ${formatUGX(p.amount)}`).join(' + ')}</span>
+                {reversed && <Badge variant="outline">{t('reg.reversed')}</Badge>}
               </div>
-              <small className="hint">
+              <p className="text-xs tracking-wide text-muted-foreground uppercase">
                 {first.paymentMethod && `${t(`method.${first.paymentMethod}`)} `}
                 {first.transactionId && `· ${first.transactionId} `}
                 · {t('reg.recordedSynced', { recorded: formatDate(first.recordedAt), synced: first.syncedAt ? formatDate(first.syncedAt) : '—' })}
                 {first.reason && ` · ${first.reason}`}
-              </small>
-              <div className="row noprint">
-                {first.receiptKey && <Button className="link" onClick={() => openReceipt(first.receiptKey!)}>{t('reg.receipt')}</Button>}
+              </p>
+              <div className="noprint flex flex-wrap gap-2">
+                {first.receiptKey && <Button variant="ghost" onClick={() => openReceipt(first.receiptKey!)}>{t('reg.receipt')}</Button>}
                 {treasurer && !reversed && first.type !== 'REVERSAL' && first.type !== 'PAYOUT' && (
-                  <Button className="link" onClick={() => {
+                  <Button variant="ghost" onClick={() => {
                     const reason = prompt(t('reg.reverseReason'))?.trim()
                     if (reason) void queue('reverseEntry', { targetId: k, reason })
                   }}>{t('reg.reverse')}</Button>
                 )}
               </div>
-            </li>
+              </CardContent>
+            </Card>
           )
         })}
-      </ul>
+      </div>
+      <AlertDialog open={!!leaving} onOpenChange={(open) => { if (!open) setLeaving(null) }}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{leaving ? t('reg.exitConfirm', { name: leaving.displayName }) : ''}</AlertDialogTitle>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>{t('form.cancel')}</AlertDialogCancel>
+            <AlertDialogAction onClick={() => { if (leaving) void queue('exitMember', { userId: leaving.userId }); setLeaving(null) }}>{t('form.yes')}</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </main>
   )
-}
-
-/** In-app confirm (ui-sdk alert dialog, rendered by the root's OverlayHost). */
-async function confirmThen(message: string, fn: () => unknown) {
-  if (await ask({ title: message, confirmLabel: t('form.yes'), cancelLabel: t('form.cancel') })) await fn()
 }
 
 function PaymentFields({ m }: { m: Row }) {
   const [method, setMethod] = useState(m.lastPaymentMethod ?? 'CASH')
   return (
     <>
-      <label>{t('pay.amount')}<Input name="amount" type="number" min={1} max={m.total} step={1} defaultValue={String(m.total)} required inputMode="numeric" /></label>
-      <label>
-        {t('pay.method')}
-        <select name="method" value={method} onChange={(e) => setMethod(e.target.value)}>
-          {METHODS.map((x) => <option key={x} value={x}>{t(`method.${x}`)}</option>)}
-        </select>
-      </label>
+      <Field>
+        <FieldLabel htmlFor={`amount-${m.userId}`}>{t('pay.amount')}</FieldLabel>
+        <Input id={`amount-${m.userId}`} name="amount" type="number" min={1} max={m.total} step={1} defaultValue={String(m.total)} required inputMode="numeric" />
+      </Field>
+      <Field>
+        <FieldLabel htmlFor={`method-${m.userId}`}>{t('pay.method')}</FieldLabel>
+        <NativeSelect id={`method-${m.userId}`} name="method" className="w-full" value={method} onChange={(e) => setMethod(e.target.value)}>
+          {METHODS.map((x) => <NativeSelectOption key={x} value={x}>{t(`method.${x}`)}</NativeSelectOption>)}
+        </NativeSelect>
+      </Field>
       {method !== 'CASH' && (
-        <label>{t('pay.txn')}<Input name="txn" required={txnRequired(method)} autoCapitalize="characters" maxLength={40} /></label>
+        <Field>
+          <FieldLabel htmlFor={`txn-${m.userId}`}>{t('pay.txn')}</FieldLabel>
+          <Input id={`txn-${m.userId}`} name="txn" required={txnRequired(method)} autoCapitalize="characters" maxLength={40} />
+        </Field>
       )}
-      <label>{t('pay.photo')}<input name="photo" type="file" accept="image/*" capture="environment" /></label>
+      <Field>
+        <FieldLabel htmlFor={`photo-${m.userId}`}>{t('pay.photo')}</FieldLabel>
+        <Input id={`photo-${m.userId}`} name="photo" type="file" accept="image/*" capture="environment" />
+      </Field>
     </>
   )
 }
@@ -270,21 +331,46 @@ function OutboxRow({ item, name }: { item: OutboxItem; name: (id?: string | null
   const label = `${name(a.userId)} ${a.amount ? formatUGX(a.amount) : ''} ${a.type ? t(`type.${a.type}`) : ''}`
   if (item.status === 'REJECTED') {
     return (
-      <li className="rejected">
-        {label} — {t('reg.rejected', { reason: t(`error.${item.error}`, { detail: '' }) })}
-        <div className="row">
-          {item.error === 'POSSIBLE_DUPLICATE' && <Button onClick={() => confirm(item.id)}>{t('reg.saveAnyway')}</Button>}
-          <Button className="secondary" onClick={() => dismiss(item.id)}>{t('reg.dismiss')}</Button>
-        </div>
-      </li>
+      <Alert variant="destructive">
+        <AlertDescription className="flex flex-col gap-2">
+          {label} — {t('reg.rejected', { reason: t(`error.${item.error}`, { detail: '' }) })}
+          <span className="flex flex-wrap gap-2">
+            {item.error === 'POSSIBLE_DUPLICATE' && <Button onClick={() => confirm(item.id)}>{t('reg.saveAnyway')}</Button>}
+            <Button variant="secondary" onClick={() => dismiss(item.id)}>{t('reg.dismiss')}</Button>
+          </span>
+        </AlertDescription>
+      </Alert>
     )
   }
   if (item.status === 'SENT_NO_PHOTO') {
     return (
-      <li>
-        {label} — {t('reg.noPhoto')} <Button className="secondary" onClick={() => dismiss(item.id)}>{t('reg.dismiss')}</Button>
-      </li>
+      <Alert>
+        <AlertDescription className="flex flex-col gap-2">
+          {label} — {t('reg.noPhoto')} <Button variant="secondary" onClick={() => dismiss(item.id)}>{t('reg.dismiss')}</Button>
+        </AlertDescription>
+      </Alert>
     )
   }
-  return <li className="pending">{label} — {t('reg.unsynced')}</li>
+  return <Alert><AlertDescription>{label} — {t('reg.unsynced')}</AlertDescription></Alert>
+}
+
+/** The signed-in member's own line, first thing on the register. */
+function Standing({ groupId, row, saved }: { groupId: string; row: Row; saved: number }) {
+  const paid = row.total === 0
+  return (
+    <Link to="/g/$groupId/m/$userId" params={{ groupId, userId: row.userId }} className="group/me rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-ring">
+      <Card className="transition-colors group-hover/me:bg-accent">
+        <CardContent className="flex items-center justify-between gap-3">
+          <span className="flex flex-col gap-1">
+            <span className="text-xs tracking-wide text-muted-foreground uppercase">{t('me.standing')}</span>
+            <span className={paid ? 'font-serif text-2xl' : 'font-serif text-2xl text-destructive'}>
+              {paid ? t('reg.paidInFull') : `${t('reg.owes')} ${formatUGX(row.total)}`}
+            </span>
+            <span className="text-xs text-muted-foreground">{t('me.saved')}: {formatUGX(saved)}</span>
+          </span>
+          <span className="inline-flex shrink-0 items-center gap-1 text-xs tracking-wide text-primary uppercase">{t('me.view')}<ChevronRightIcon className="size-3.5" /></span>
+        </CardContent>
+      </Card>
+    </Link>
+  )
 }
