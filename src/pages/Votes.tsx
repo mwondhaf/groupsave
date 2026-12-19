@@ -1,0 +1,177 @@
+// Votes (T039, FR-004a): open proposals with tally and countdown, voting, new proposals, history.
+import { useState, type FormEvent } from 'react'
+import { errorText, useCall, useRegister, type Membership, type Proposal, type Register } from '../api'
+import { isYearOld, PROPOSAL_KINDS, RULE_FIELDS, votesNeeded, type ProposalKind } from '../../amplify/functions/record-entry/rules'
+import { formatDate, formatUGX, t } from '../i18n'
+import GroupNav from './GroupNav'
+
+export const payloadOf = (p: Proposal): Record<string, unknown> =>
+  typeof p.payload === 'string' ? JSON.parse(p.payload) : ((p.payload as Record<string, unknown>) ?? {})
+
+/** One line describing what a proposal would do. */
+export function describe(p: Proposal, name: (id?: unknown) => string): string {
+  const x = payloadOf(p)
+  switch (p.kind) {
+    case 'WELFARE_OUT':
+      return `${t('kind.WELFARE_OUT')}: ${formatUGX(Number(x.amount))}${x.userId ? ` → ${name(x.userId)}` : ''} — ${x.reason}`
+    case 'WELFARE_COVER':
+      return `${t('kind.WELFARE_COVER')}: ${name(x.userId)}, ${formatUGX(Number(x.amount))}`
+    case 'ROLE_CHANGE':
+      return `${t('kind.ROLE_CHANGE')}: ${name(x.userId)} → ${t(`role.${x.role}`)}`
+    case 'INVESTED_PERCENT':
+      return `${t('kind.INVESTED_PERCENT')}: ${x.investedPercent}%`
+    default:
+      return `${t('kind.RULE_CHANGE')}: ${Object.entries(x).map(([k, v]) => `${k} = ${v}`).join(', ')}`
+  }
+}
+
+export default function Votes({ groupId, userId }: { groupId: string; userId: string }) {
+  const { reg, error: loadError } = useRegister(groupId)
+  const action = useCall(groupId)
+  if (!reg) return <p>{loadError ?? t('app.loading')}</p>
+  const name = (id?: unknown) => reg.members.find((m) => m.userId === id)?.displayName ?? '?'
+  const sorted = [...reg.proposals].sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+  const open = sorted.filter((p) => p.status === 'OPEN')
+  const past = sorted.filter((p) => p.status !== 'OPEN')
+
+  return (
+    <main>
+      <GroupNav groupId={groupId} />
+      <h1>{t('votes.title')}</h1>
+      {action.error && <p role="alert" className="error">{errorText(action.error)}</p>}
+
+      <h2>{t('votes.open')}</h2>
+      {open.length === 0 && <p className="hint">{t('votes.none')}</p>}
+      <ul className="list">
+        {open.map((p) => {
+          const mine = reg.votes.find((v) => v.proposalId === p.id && v.userId === userId)
+          const eligible = p.eligibleUserIds.includes(userId)
+          return (
+            <li key={p.id}>
+              <strong>{describe(p, name)}</strong>
+              <small className="hint">
+                {t('votes.tally', { yes: p.yesCount, no: p.noCount, needed: votesNeeded(p.eligibleCount), eligible: p.eligibleCount })}
+                {' · '}{t('votes.closes', { date: formatDate(p.closesAt) })}
+              </small>
+              {mine ? (
+                <em>{t('votes.voted', { choice: mine.yes ? t('votes.yes') : t('votes.no') })}</em>
+              ) : !eligible ? (
+                <small className="hint">{t('votes.notEligible')}</small>
+              ) : (
+                <div className="row">
+                  {/* Votes are online-only: the result has to be immediate (research R14). */}
+                  <button disabled={action.isPending || !navigator.onLine} onClick={() => action.mutate({ name: 'vote', args: { proposalId: p.id, yes: true } })}>{t('votes.yes')}</button>
+                  <button className="secondary" disabled={action.isPending || !navigator.onLine} onClick={() => action.mutate({ name: 'vote', args: { proposalId: p.id, yes: false } })}>{t('votes.no')}</button>
+                  {!navigator.onLine && <small className="hint">{t('votes.offline')}</small>}
+                </div>
+              )}
+            </li>
+          )
+        })}
+      </ul>
+
+      {reg.members.some((m) => m.userId === userId && (m.status === 'ACTIVE' || m.status === 'EXITING')) && (
+        <NewProposal reg={reg} onSubmit={(kind, payload) => action.mutate({ name: 'propose', args: { groupId, kind, payload: JSON.stringify(payload) } })} busy={action.isPending} />
+      )}
+
+      <h2>{t('votes.history')}</h2>
+      <ul className="list">
+        {past.map((p) => (
+          <li key={p.id}>
+            <div className="row spread">
+              <span>{describe(p, name)}</span>
+              <em>{t(`votes.status.${p.status}`)}</em>
+            </div>
+            <small className="hint">
+              {t('votes.tally', { yes: p.yesCount, no: p.noCount, needed: votesNeeded(p.eligibleCount), eligible: p.eligibleCount })}
+              {p.decidedAt && ` · ${formatDate(p.decidedAt)}`}
+            </small>
+            {p.result && <small className="error">{t('votes.result', { reason: t(`error.${p.result}`, { detail: '' }) })}</small>}
+          </li>
+        ))}
+      </ul>
+    </main>
+  )
+}
+
+function NewProposal({ reg, onSubmit, busy }: { reg: Register; onSubmit: (kind: ProposalKind, payload: Record<string, unknown>) => void; busy: boolean }) {
+  const [kind, setKind] = useState<ProposalKind>('WELFARE_OUT')
+  const yearOld = isYearOld(reg.group.startedAt, new Date())
+  const people = reg.members.filter((m) => m.status !== 'EXITED')
+
+  function submit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault()
+    const f = new FormData(e.currentTarget)
+    const num = (k: string) => Number(f.get(k))
+    const str = (k: string) => String(f.get(k) ?? '').trim()
+    let payload: Record<string, unknown> = {}
+    if (kind === 'WELFARE_OUT') payload = { amount: num('amount'), reason: str('reason'), ...(str('userId') ? { userId: str('userId') } : {}) }
+    if (kind === 'WELFARE_COVER') payload = { amount: num('amount'), userId: str('userId') }
+    if (kind === 'ROLE_CHANGE') payload = { userId: str('userId'), role: str('role') }
+    if (kind === 'INVESTED_PERCENT') payload = { investedPercent: num('investedPercent') }
+    if (kind === 'RULE_CHANGE') {
+      for (const k of RULE_FIELDS) {
+        const v = str(k)
+        if (v !== '') payload[k] = k === 'frequency' || k === 'exitRules' ? v : Number(v)
+      }
+    }
+    onSubmit(kind, payload)
+    e.currentTarget.reset()
+  }
+
+  const member = (optional = false) => (
+    <label>
+      {t('field.member')}
+      <select name="userId" required={!optional} defaultValue="">
+        {optional && <option value="">—</option>}
+        {people.map((m: Membership) => <option key={m.userId} value={m.userId}>{m.displayName}</option>)}
+      </select>
+    </label>
+  )
+
+  return (
+    <form className="form" onSubmit={submit}>
+      <h2>{t('votes.new')}</h2>
+      <label>
+        {t('votes.kind')}
+        <select value={kind} onChange={(e) => setKind(e.target.value as ProposalKind)}>
+          {PROPOSAL_KINDS.map((k) => <option key={k} value={k} disabled={k === 'INVESTED_PERCENT' && !yearOld}>{t(`kind.${k}`)}</option>)}
+        </select>
+      </label>
+      {kind === 'INVESTED_PERCENT' && !yearOld && <p className="hint">{t('kind.investedLocked')}</p>}
+      {(kind === 'WELFARE_OUT' || kind === 'WELFARE_COVER') && (
+        <label>{t('field.amount')}<input name="amount" type="number" min={1} step={1} required inputMode="numeric" /></label>
+      )}
+      {kind === 'WELFARE_OUT' && (<>{member(true)}<label>{t('field.reason')}<input name="reason" required maxLength={200} /></label></>)}
+      {kind === 'WELFARE_COVER' && member()}
+      {kind === 'ROLE_CHANGE' && (
+        <>
+          {member()}
+          <label>
+            {t('field.role')}
+            <select name="role">{['MEMBER', 'TREASURER', 'SIGNATORY'].map((r) => <option key={r} value={r}>{t(`role.${r}`)}</option>)}</select>
+          </label>
+        </>
+      )}
+      {kind === 'INVESTED_PERCENT' && (
+        <label>{t('field.investedPercent')}<input name="investedPercent" type="number" min={0} max={100} step={1} required defaultValue={20} /></label>
+      )}
+      {kind === 'RULE_CHANGE' && (
+        <>
+          <p className="hint">{t('field.ruleHint')}</p>
+          <label>{t('form.contribution')}<input name="contributionAmount" type="number" min={1} step={1} placeholder={String(reg.constitution.contributionAmount)} /></label>
+          <label>
+            {t('form.frequency')}
+            <select name="frequency" defaultValue=""><option value="">—</option>{['WEEKLY', 'FORTNIGHTLY', 'MONTHLY'].map((f) => <option key={f} value={f}>{t(`freq.${f}`)}</option>)}</select>
+          </label>
+          <label>{t('form.deadlineDays')}<input name="deadlineDayOffset" type="number" min={0} max={30} placeholder={String(reg.constitution.deadlineDayOffset)} /></label>
+          <label>{t('form.lateFine')}<input name="lateFine" type="number" min={0} step={1} placeholder={String(reg.constitution.lateFine)} /></label>
+          <label>{t('form.levy')}<input name="welfareLevy" type="number" min={0} step={1} placeholder={String(reg.constitution.welfareLevy)} /></label>
+          <label>{t('form.signatories')}<input name="signatoriesRequired" type="number" min={2} max={3} placeholder={String(reg.constitution.signatoriesRequired)} /></label>
+          <label>{t('form.exitRules')}<textarea name="exitRules" rows={2} placeholder={reg.constitution.exitRules ?? ''} /></label>
+        </>
+      )}
+      <button type="submit" disabled={busy || !navigator.onLine}>{t('votes.submit')}</button>
+    </form>
+  )
+}

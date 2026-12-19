@@ -1,0 +1,296 @@
+import { describe, expect, it } from 'vitest'
+import {
+  allocatePayment, approvalsCount, checkRecordedAt, cyclesWithoutPayoutTo, decide, drawOrder, eligibleAt, isYearOld,
+  proposalError, proposalUsed, shortfall, utLockReason, votesNeeded, withdrawalApproved, exitStatus, fineId, fineToReverse, groupHasRoom,
+  investedThisCycle, lateMembers, live, nextRecipient, normaliseTxnId, owes, ownPaidThisCycle,
+  paidThisCycle, payoutAllowed, possibleCashDuplicate, pot, refundDue, roleChangeError, RuleError,
+  txnRequired, utBookValue, utValue, welfare, type Entry, type Member,
+} from '../amplify/functions/record-entry/rules'
+
+let n = 0
+const e = (p: Partial<Entry> & Pick<Entry, 'type' | 'amount'>): Entry => ({
+  id: `e${++n}`, recordedAt: '2027-01-01T08:00:00.000Z', ...p,
+})
+const C = { contributionAmount: 50_000, welfareLevy: 5_000 }
+const members: Member[] = [
+  { userId: 'a', role: 'TREASURER', status: 'ACTIVE' },
+  { userId: 'b', role: 'SIGNATORY', status: 'ACTIVE' },
+  { userId: 'c', role: 'SIGNATORY', status: 'ACTIVE' },
+]
+const code = (f: () => unknown) => {
+  try { f() } catch (err) { return (err as RuleError).code }
+  return null
+}
+
+describe('balances reconcile to entries (SC-002)', () => {
+  const entries = [
+    e({ type: 'CONTRIBUTION', amount: 50_000, userId: 'a', cycleNumber: 1 }),
+    e({ type: 'CONTRIBUTION', amount: 50_000, userId: 'b', cycleNumber: 1 }),
+    e({ type: 'LEVY', amount: 5_000, userId: 'a' }),
+    e({ type: 'FINE', amount: 5_000, userId: 'c' }),
+    e({ type: 'FINE_PAYMENT', amount: 2_000, userId: 'c' }),
+    e({ type: 'UT_DEPOSIT', amount: 4_000, source: 'WELFARE' }),
+    e({ type: 'UT_VALUATION', amount: 4_100, recordedAt: '2027-03-01T00:00:00.000Z' }),
+    e({ type: 'UT_VALUATION', amount: 4_050, recordedAt: '2027-02-01T00:00:00.000Z' }),
+  ]
+  it('pot, welfare, unit trust', () => {
+    expect(pot(entries, 1)).toBe(100_000)
+    expect(welfare(entries)).toBe(5_000 + 2_000 - 4_000)
+    expect(utBookValue(entries)).toBe(4_000)
+    expect(utValue(entries)).toBe(4_100)
+  })
+  it('an unpaid FINE does not raise welfare; FINE_PAYMENT does', () => {
+    expect(welfare([e({ type: 'FINE', amount: 5_000, userId: 'c' })])).toBe(0)
+    expect(welfare([e({ type: 'FINE_PAYMENT', amount: 5_000, userId: 'c' })])).toBe(5_000)
+  })
+  it('payout empties the pot', () => {
+    expect(pot([...entries, e({ type: 'PAYOUT', amount: 100_000, cycleNumber: 1 })], 1)).toBe(0)
+  })
+})
+
+describe('reversals', () => {
+  it('excludes a reversed entry and the reversal itself', () => {
+    const x = e({ type: 'CONTRIBUTION', amount: 50_000, userId: 'a', cycleNumber: 1 })
+    const r = e({ type: 'REVERSAL', amount: 50_000, reversesId: x.id })
+    expect(live([x, r])).toEqual([])
+  })
+  it('reversing a payment id reverses all its parts', () => {
+    const parts = [
+      e({ type: 'CONTRIBUTION', amount: 50_000, userId: 'a', cycleNumber: 1, paymentId: 'p1' }),
+      e({ type: 'LEVY', amount: 5_000, userId: 'a', paymentId: 'p1' }),
+    ]
+    expect(live([...parts, e({ type: 'REVERSAL', amount: 55_000, reversesId: 'p1' })])).toEqual([])
+  })
+})
+
+describe('allocatePayment (FR-017)', () => {
+  const owed = { contribution: 50_000, levy: 5_000, fines: 0, cover: 0 }
+  it('55,000 → contribution + levy', () => {
+    expect(allocatePayment(55_000, owed, 0, 0, 0)).toEqual([
+      { type: 'CONTRIBUTION', amount: 50_000 },
+      { type: 'LEVY', amount: 5_000 },
+    ])
+  })
+  it('60,000 with a fine owed → + fine payment', () => {
+    expect(allocatePayment(60_000, { ...owed, fines: 5_000 }, 0, 0, 0).map((p) => p.type))
+      .toEqual(['CONTRIBUTION', 'LEVY', 'FINE_PAYMENT'])
+  })
+  it('repays welfare cover last', () => {
+    expect(allocatePayment(10_000, { contribution: 0, levy: 0, fines: 0, cover: 20_000 }, 0, 0, 0))
+      .toEqual([{ type: 'COVER_REPAYMENT', amount: 10_000 }])
+  })
+  it('partial payment goes to contribution first', () => {
+    expect(allocatePayment(30_000, owed, 0, 0, 0)).toEqual([{ type: 'CONTRIBUTION', amount: 30_000 }])
+  })
+  it('overpayment rejected; non-integer rejected', () => {
+    expect(code(() => allocatePayment(60_000, owed, 0, 0, 0))).toBe('OVERPAYMENT')
+    expect(code(() => allocatePayment(10.5, owed, 0, 0, 0))).toBe('VALIDATION')
+  })
+  it('20% invested: 50,000 → 40,000 pot + 10,000 unit trust', () => {
+    expect(allocatePayment(50_000, { ...owed, levy: 0 }, 20, 0, 0)).toEqual([
+      { type: 'CONTRIBUTION', amount: 40_000 },
+      { type: 'UT_DEPOSIT', amount: 10_000, source: 'CONTRIBUTION' },
+    ])
+  })
+  it('invested share never drifts across odd partial payments', () => {
+    let paid = 0, invested = 0, owedC = 50_001
+    for (const amt of [333, 7_777, 12_345, 29_546]) {
+      const parts = allocatePayment(amt, { contribution: owedC, levy: 0, fines: 0, cover: 0 }, 15, paid, invested)
+      const inv = parts.find((p) => p.type === 'UT_DEPOSIT')?.amount ?? 0
+      paid += amt; invested += inv; owedC -= amt
+    }
+    expect(paid).toBe(50_001)
+    expect(invested).toBe(Math.floor((50_001 * 15) / 100))
+  })
+})
+
+describe('paid / owes', () => {
+  const entries = [
+    e({ type: 'CONTRIBUTION', amount: 40_000, userId: 'a', cycleNumber: 2 }),
+    e({ type: 'UT_DEPOSIT', amount: 5_000, userId: 'a', cycleNumber: 2, source: 'CONTRIBUTION' }),
+    e({ type: 'WELFARE_COVER', amount: 5_000, userId: 'a', cycleNumber: 2 }),
+    e({ type: 'LEVY', amount: 5_000, userId: 'a' }),
+    e({ type: 'FINE', amount: 5_000, userId: 'a' }),
+  ]
+  it('own vs total paid includes invested share and cover', () => {
+    expect(ownPaidThisCycle(entries, 'a', 2)).toBe(45_000)
+    expect(investedThisCycle(entries, 'a', 2)).toBe(5_000)
+    expect(paidThisCycle(entries, 'a', 2)).toBe(50_000)
+  })
+  it('owes: levy for 2 cycles due, fine and cover outstanding', () => {
+    expect(owes(entries, 'a', 2, C, 2, true)).toEqual({ contribution: 0, levy: 5_000, fines: 5_000, cover: 5_000 })
+  })
+})
+
+describe('payout block and late members (FR-007, FR-007b)', () => {
+  const entries = [
+    e({ type: 'CONTRIBUTION', amount: 50_000, userId: 'a', cycleNumber: 1 }),
+    e({ type: 'CONTRIBUTION', amount: 50_000, userId: 'b', cycleNumber: 1 }),
+    e({ type: 'CONTRIBUTION', amount: 30_000, userId: 'c', cycleNumber: 1 }),
+  ]
+  it('blocked while c is short; allowed once covered', () => {
+    expect(payoutAllowed(members, entries, 1, 50_000)).toBe(false)
+    expect(lateMembers(members, entries, 1, 50_000).map((m) => m.userId)).toEqual(['c'])
+    const covered = [...entries, e({ type: 'WELFARE_COVER', amount: 20_000, userId: 'c', cycleNumber: 1 })]
+    expect(payoutAllowed(members, covered, 1, 50_000)).toBe(true)
+  })
+  it('EXITED members are not due', () => {
+    const m = members.map((x) => (x.userId === 'c' ? { ...x, status: 'EXITED' } : x))
+    expect(payoutAllowed(m, entries, 1, 50_000)).toBe(true)
+  })
+})
+
+describe('late-sync fine reversal (research R13)', () => {
+  const deadline = '2027-01-08T00:00:00.000Z'
+  const fine = e({ type: 'FINE', amount: 5_000, userId: 'c', id: fineId('g', 1, 'c') })
+  const paid = e({ type: 'CONTRIBUTION', amount: 50_000, userId: 'c', cycleNumber: 1 })
+  it('reverses when recorded before the deadline and now fully paid', () => {
+    expect(fineToReverse([fine, paid], 'g', 'c', 1, deadline, '2027-01-07T10:00:00.000Z', 50_000)).toBe(fine.id)
+  })
+  it('keeps the fine when recorded after the deadline or still short', () => {
+    expect(fineToReverse([fine, paid], 'g', 'c', 1, deadline, '2027-01-08T10:00:00.000Z', 50_000)).toBeNull()
+    expect(fineToReverse([fine], 'g', 'c', 1, deadline, '2027-01-07T10:00:00.000Z', 50_000)).toBeNull()
+  })
+})
+
+describe('exits and rotation (FR-016)', () => {
+  it('exit status by position', () => {
+    expect(exitStatus(true)).toBe('EXITING')
+    expect(exitStatus(false)).toBe('EXITED')
+  })
+  it('next recipient skips exited and already-paid members', () => {
+    const m = members.map((x) => (x.userId === 'b' ? { ...x, status: 'EXITED' } : x))
+    expect(nextRecipient(['a', 'b', 'c'], m, new Set(['a']))).toBe('c')
+    expect(nextRecipient(['a', 'b', 'c'], m, new Set(['a', 'c']))).toBeNull()
+  })
+  it('refund due = pot contributions this rotation minus refunds', () => {
+    const entries = [
+      e({ type: 'CONTRIBUTION', amount: 50_000, userId: 'b', cycleNumber: 1 }),
+      e({ type: 'CONTRIBUTION', amount: 50_000, userId: 'b', cycleNumber: 2 }),
+      e({ type: 'REFUND', amount: 30_000, userId: 'b' }),
+    ]
+    expect(refundDue(entries, 'b', [1, 2])).toBe(70_000)
+  })
+})
+
+describe('roles, group size, transaction ids, clock', () => {
+  it('1–2 treasurers', () => {
+    expect(roleChangeError(members, 'b', 'TREASURER')).toBeNull()
+    const two = members.map((m) => (m.userId === 'b' ? { ...m, role: 'TREASURER' } : m))
+    expect(roleChangeError(two, 'c', 'TREASURER')).toBe('TREASURER_LIMIT')
+    expect(roleChangeError(members, 'a', 'MEMBER')).toBe('TREASURER_LIMIT')
+  })
+  it('max 30 members', () => {
+    const many = Array.from({ length: 30 }, (_, i) => ({ userId: `u${i}`, role: 'MEMBER', status: 'ACTIVE' }))
+    expect(groupHasRoom(many)).toBe(false)
+    expect(groupHasRoom(many.slice(1))).toBe(true)
+  })
+  it('transaction ids', () => {
+    expect(normaliseTxnId(' ab 12cd ')).toBe('AB12CD')
+    expect(txnRequired('MTN_MOMO')).toBe(true)
+    expect(txnRequired('CASH')).toBe(false)
+  })
+  it('clock bounds', () => {
+    const now = new Date('2027-01-05T00:00:00.000Z')
+    expect(code(() => checkRecordedAt('2027-01-05T00:04:00.000Z', now, '2027-01-01T00:00:00.000Z'))).toBeNull()
+    expect(code(() => checkRecordedAt('2027-01-05T00:10:00.000Z', now, '2027-01-01T00:00:00.000Z'))).toBe('CLOCK_INVALID')
+    expect(code(() => checkRecordedAt('2026-12-31T00:00:00.000Z', now, '2027-01-01T00:00:00.000Z'))).toBe('CLOCK_INVALID')
+  })
+})
+
+describe('cash duplicate warning (FR-017a)', () => {
+  const prior = e({ type: 'CONTRIBUTION', amount: 55_000, userId: 'c', cycleNumber: 1, paymentId: 'p1', paymentMethod: 'CASH', recordedBy: 't1', recordedAt: '2027-01-02T10:00:00.000Z' })
+  const p = { userId: 'c', cycle: 1, amount: 55_000, recordedBy: 't2', recordedAt: '2027-01-02T10:05:00.000Z' }
+  it('warns for the other treasurer within 10 minutes', () => {
+    expect(possibleCashDuplicate([prior], p)).toBe(true)
+  })
+  it('no warning for same treasurer, later time, or different amount', () => {
+    expect(possibleCashDuplicate([prior], { ...p, recordedBy: 't1' })).toBe(false)
+    expect(possibleCashDuplicate([prior], { ...p, recordedAt: '2027-01-02T10:30:00.000Z' })).toBe(false)
+    expect(possibleCashDuplicate([prior], { ...p, amount: 50_000 })).toBe(false)
+  })
+})
+
+describe('payout lottery', () => {
+  it('is deterministic for a seed and a permutation of members', () => {
+    const a = drawOrder(['x', 'y', 'z', 'w'], 'seed-1')
+    expect(drawOrder(['w', 'z', 'y', 'x'], 'seed-1')).toEqual(a)
+    expect([...a].sort()).toEqual(['w', 'x', 'y', 'z'])
+  })
+})
+
+describe('cyclesWithoutPayoutTo', () => {
+  it('counts only rotations where the member did not receive the pot', () => {
+    const cycles = [
+      { number: 1, rotation: 1, status: 'COMPLETE', recipientUserId: 'a' },
+      { number: 2, rotation: 1, status: 'COMPLETE', recipientUserId: 'b' },
+      { number: 3, rotation: 2, status: 'COMPLETE', recipientUserId: 'b' },
+      { number: 4, rotation: 2, status: 'OPEN', recipientUserId: 'a' },
+    ]
+    expect(cyclesWithoutPayoutTo(cycles, 'a')).toEqual([3, 4])
+    expect(cyclesWithoutPayoutTo(cycles, 'c')).toEqual([1, 2, 3, 4])
+  })
+})
+
+describe('votes (FR-004a)', () => {
+  it('passes early once yes > half of eligible', () => {
+    expect(decide(6, 0, 10)).toBe('PASSED')
+    expect(decide(2, 0, 3)).toBe('PASSED')
+    expect(votesNeeded(10)).toBe(6)
+    expect(votesNeeded(3)).toBe(2)
+  })
+  it('fails early once a majority is out of reach; a tie fails', () => {
+    expect(decide(0, 5, 10)).toBe('REJECTED')
+    expect(decide(5, 5, 10)).toBe('REJECTED')
+    expect(decide(1, 2, 3)).toBe('REJECTED')
+  })
+  it('stays open while undecided (non-voters only count as no at the deadline)', () => {
+    expect(decide(5, 4, 10)).toBe('OPEN')
+    expect(decide(0, 0, 3)).toBe('OPEN')
+  })
+  it('eligible = ACTIVE + EXITING', () => {
+    const roster: Member[] = [...members, { userId: 'w', role: 'MEMBER', status: 'WAITING' }, { userId: 'x', role: 'MEMBER', status: 'EXITED' }, { userId: 'y', role: 'MEMBER', status: 'EXITING' }]
+    expect(eligibleAt(roster)).toEqual(['a', 'b', 'c', 'y'])
+  })
+  it('validates proposal payloads', () => {
+    expect(proposalError('WELFARE_OUT', { amount: 30_000, reason: 'funeral', userId: 'b' }, members)).toBeNull()
+    expect(proposalError('WELFARE_OUT', { amount: 30_000 }, members)).toBe('reason')
+    expect(proposalError('WELFARE_COVER', { amount: 10_000, userId: 'zz' }, members)).toBe('member')
+    expect(proposalError('ROLE_CHANGE', { userId: 'a', role: 'MEMBER' }, members)).toBe('TREASURER_LIMIT')
+    expect(proposalError('ROLE_CHANGE', { userId: 'b', role: 'TREASURER' }, members)).toBeNull()
+    expect(proposalError('INVESTED_PERCENT', { investedPercent: 20 }, members)).toBeNull()
+    expect(proposalError('INVESTED_PERCENT', { investedPercent: 120 }, members)).toBe('investedPercent')
+    expect(proposalError('RULE_CHANGE', { lateFine: 2_000, welfareLevy: 3_000 }, members)).toBeNull()
+    expect(proposalError('RULE_CHANGE', { payoutOrder: [] }, members)).toBe('fields')
+    expect(proposalError('RULE_CHANGE', { signatoriesRequired: 5 }, members)).toBe('signatoriesRequired')
+  })
+  it('a passed proposal is used once by a live entry', () => {
+    const used = e({ type: 'WELFARE_OUT', amount: 30_000, refId: 'p1' })
+    expect(proposalUsed([used], 'p1')).toBe(true)
+    expect(proposalUsed([used, e({ type: 'REVERSAL', amount: 30_000, reversesId: used.id })], 'p1')).toBe(false)
+  })
+})
+
+describe('gates (FR-009, FR-010, FR-012)', () => {
+  it('invested percentage unlocks after 12 calendar months', () => {
+    expect(isYearOld('2026-01-31T00:00:00.000Z', new Date('2027-01-30T23:59:00.000Z'))).toBe(false)
+    expect(isYearOld('2026-01-31T00:00:00.000Z', new Date('2027-01-31T00:00:00.000Z'))).toBe(true)
+  })
+  it('unit trust needs a completed rotation, a treasurer and enough signatories', () => {
+    expect(utLockReason(0, members, 2)).toBe('ROTATION')
+    expect(utLockReason(1, members, 2)).toBeNull()
+    expect(utLockReason(1, members, 3)).toBe('SIGNATORIES')
+    expect(utLockReason(1, members.filter((m) => m.role !== 'TREASURER'), 2)).toBe('TREASURER')
+  })
+  it('withdrawals need N distinct signatories', () => {
+    const once = [{ signatoryUserId: 'b' }, { signatoryUserId: 'b' }]
+    expect(approvalsCount(once)).toBe(1)
+    expect(withdrawalApproved(once, 2)).toBe(false)
+    expect(withdrawalApproved([...once, { signatoryUserId: 'c' }], 2)).toBe(true)
+  })
+  it('a welfare cover is limited to the member\'s shortfall', () => {
+    const paid = [e({ type: 'CONTRIBUTION', amount: 30_000, userId: 'c', cycleNumber: 2 })]
+    expect(shortfall(paid, 'c', 2, 50_000)).toBe(20_000)
+    expect(shortfall([...paid, e({ type: 'WELFARE_COVER', amount: 20_000, userId: 'c', cycleNumber: 2 })], 'c', 2, 50_000)).toBe(0)
+  })
+})
