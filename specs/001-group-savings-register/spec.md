@@ -212,7 +212,7 @@ confirm 20% goes to the unit-trust line and 80% to the pot.
   old and MUST be set only by vote. Once set, that share of each contribution is recorded as a
   unit-trust deposit attributed to the member, in whole shillings, so that across a member's
   payments for a cycle the invested total equals the percentage of what they paid, rounded down.
-- **FR-013**: Members MUST be able to export the register (CSV/PDF) at any time.
+- **FR-013**: Removed 2026-12-20 by the product owner: no CSV or print export; members share the cycle summary on WhatsApp (FR-019).
 - **FR-014**: The system MUST NOT move money, hold funds, or connect to fund providers; it is a
   record only.
 - **FR-015**: The system MUST NOT offer internal loans.

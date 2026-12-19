@@ -63,7 +63,7 @@ export default function UnitTrust({ groupId, userId }: { groupId: string; userId
           </div>
 
           {me?.role === 'TREASURER' && (
-            <div className="noprint flex flex-wrap gap-2">
+            <div className="flex flex-wrap gap-2">
               <Button onClick={() => setForm('deposit')}>{t('ut.deposit')}</Button>
               <Button variant="secondary" onClick={() => setForm('valuation')}>{t('ut.valuation')}</Button>
               <Button variant="secondary" disabled={!navigator.onLine} onClick={() => setForm('request')}>{t('ut.request')}</Button>
@@ -102,7 +102,7 @@ export default function UnitTrust({ groupId, userId }: { groupId: string; userId
                     <Badge variant="outline">{t(`ut.status.${w.status}`)}</Badge>
                   </div>
                   <p className="text-xs tracking-wide text-muted-foreground uppercase">{t('ut.approvals', { n: approvalsCount(mine), required: c.signatoriesRequired })}</p>
-                  <div className="noprint flex flex-wrap gap-2">
+                  <div className="flex flex-wrap gap-2">
                     {me?.role === 'SIGNATORY' && w.status !== 'EXECUTED' && (approvedByMe ? <em>{t('ut.approved')}</em> : (
                       <Button disabled={action.isPending || !navigator.onLine} onClick={() => action.mutate({ name: 'approveWithdrawal', args: { requestId: w.id } })}>{t('ut.approve')}</Button>
                     ))}

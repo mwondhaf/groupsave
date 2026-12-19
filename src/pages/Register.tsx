@@ -7,7 +7,7 @@ import { Card, CardContent } from '@/components/ui/card'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import { Bars } from '@/components/charts'
-import { ChevronRightIcon, DownloadIcon, EllipsisIcon, ImageIcon, PrinterIcon, Share2Icon, Undo2Icon } from 'lucide-react'
+import { ChevronDownIcon, ChevronRightIcon, EllipsisIcon, ImageIcon, Share2Icon, Undo2Icon, WalletIcon } from 'lucide-react'
 import { Field, FieldGroup, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
@@ -40,21 +40,6 @@ function memberRows(reg: Reg): Row[] {
     const invested = cycle ? investedThisCycle(entries, m.userId, n) : 0 // FR-012: this cycle's invested share
     return { ...m, owed, total: owesTotal(owed), late: pastDeadline && owed.contribution > 0, refund, invested }
   })
-}
-
-function exportCsv(reg: Reg, name: (id?: string | null) => string) {
-  const cols = ['date', 'synced', 'type', 'member', 'amount', 'cycle', 'method', 'txn', 'payment', 'reason']
-  const esc = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`
-  const rows = reg.entries.map((e) =>
-    [e.recordedAt, e.syncedAt, t(`type.${e.type}`), name(e.userId), e.amount, e.cycleNumber, e.paymentMethod, e.transactionId, e.paymentId, e.reason]
-      .map(esc).join(','),
-  )
-  const csv = [cols.map((c) => esc(t(`csv.${c}`))).join(','), ...rows].join('\n')
-  const a = document.createElement('a')
-  a.href = URL.createObjectURL(new Blob(['\uFEFF' + csv], { type: 'text/csv' })) // BOM so Excel reads UTF-8
-  a.download = `${reg.group.name}-${new Date().toISOString().slice(0, 10)}.csv`
-  a.click()
-  URL.revokeObjectURL(a.href)
 }
 
 export default function Register({ groupId, userId }: { groupId: string; userId: string }) {
@@ -122,7 +107,7 @@ export default function Register({ groupId, userId }: { groupId: string; userId:
         members: rows.filter((r) => r.status === 'ACTIVE' || r.status === 'EXITING').map((r) => ({ name: r.displayName, owes: r.owed.contribution, cover: r.owed.cover })),
         pot: potNow,
         welfare: welfare(entries),
-      }),
+      }) + (group.paymentInstructions ? `\n\n${t('pay.howTitle')}:\n${group.paymentInstructions}` : ''),
     )
 
   const latest = stats[stats.length - 1]
@@ -145,11 +130,7 @@ export default function Register({ groupId, userId }: { groupId: string; userId:
             <CardContent className="flex flex-col gap-3">
               <div className="flex items-start justify-between gap-2">
                 <p className={`min-w-0 pt-1 ${label}`}>{t('reg.cycle', { n: cycle.number, name: name(cycle.recipientUserId), deadline: formatDay(cycle.deadline) })}</p>
-                <div className="noprint -mt-2 -mr-2 flex shrink-0">
-                  {([[share, Share2Icon, 'reg.share'], [() => exportCsv(reg, name), DownloadIcon, 'reg.export'], [() => window.print(), PrinterIcon, 'reg.print']] as const).map(([go, Icon, l]) => (
-                    <Button key={l} variant="ghost" size="icon-lg" className="size-10" onClick={go} aria-label={t(l)} title={t(l)}><Icon /></Button>
-                  ))}
-                </div>
+                <Button variant="ghost" size="icon-lg" className="-mt-2 -mr-2 size-10 shrink-0" onClick={share} aria-label={t('reg.share')} title={t('reg.share')}><Share2Icon /></Button>
               </div>
               <div className="grid grid-cols-2 gap-4">
                 <p className="flex flex-col gap-1"><span className={label}>{t('reg.pot')}</span><strong className="font-serif text-3xl font-normal tabular-nums">{formatMoney(potNow)}</strong></p>
@@ -180,6 +161,7 @@ export default function Register({ groupId, userId }: { groupId: string; userId:
             </CardContent>
           </Card>
           {meRow && <Standing groupId={groupId} row={meRow} />}
+          <HowToPay groupId={groupId} text={group.paymentInstructions} open={!!meRow && meRow.total > 0} treasurer={treasurer} />
         </>
       )}
 
@@ -223,7 +205,7 @@ export default function Register({ groupId, userId }: { groupId: string; userId:
                   </span>
                   {actions && (
                     <DropdownMenu>
-                      <DropdownMenuTrigger render={<Button variant="ghost" size="icon-lg" className="noprint -mr-2 size-10" aria-label={t('reg.actionsFor', { name: m.displayName })} />}>
+                      <DropdownMenuTrigger render={<Button variant="ghost" size="icon-lg" className="-mr-2 size-10" aria-label={t('reg.actionsFor', { name: m.displayName })} />}>
                         <EllipsisIcon />
                       </DropdownMenuTrigger>
                       <DropdownMenuContent align="end" className="w-auto min-w-44">
@@ -302,7 +284,7 @@ export default function Register({ groupId, userId }: { groupId: string; userId:
                       ].filter(Boolean).join(' · ')}
                     </span>
                   </div>
-                  <div className="noprint -my-1.5 -mr-2 flex shrink-0">
+                  <div className="-my-1.5 -mr-2 flex shrink-0">
                     {first.receiptKey && (
                       <Button variant="ghost" size="icon-lg" className="size-10" aria-label={t('reg.receipt')} title={t('reg.receipt')} onClick={() => openReceipt(first.receiptKey!)}><ImageIcon /></Button>
                     )}
@@ -410,5 +392,31 @@ function Standing({ groupId, row }: { groupId: string; row: Row }) {
         </CardContent>
       </Card>
     </Link>
+  )
+}
+
+/** How to pay the group, as the treasurer wrote it; open by default while you owe. */
+function HowToPay({ groupId, text, open, treasurer }: { groupId: string; text: string | null; open: boolean; treasurer: boolean }) {
+  const [copied, setCopied] = useState(false)
+  if (!text) {
+    return treasurer ? (
+      <Link to="/g/$groupId/settings" params={{ groupId }} className="text-sm text-primary">{t('pay.howAdd')} →</Link>
+    ) : null
+  }
+  return (
+    <details open={open} className="group/how rounded-xl bg-card text-sm ring-1 ring-foreground/10">
+      <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 px-4 py-2 [&::-webkit-details-marker]:hidden">
+        <span className="inline-flex items-center gap-2 text-xs tracking-wide uppercase"><WalletIcon className="size-4 text-primary" />{t('pay.howTitle')}</span>
+        <ChevronDownIcon className="size-4 text-muted-foreground transition-transform duration-200 group-open/how:rotate-180" />
+      </summary>
+      <div className="flex flex-col gap-2 px-4 pb-4">
+        <p className="whitespace-pre-line">{text}</p>
+        {navigator.clipboard && (
+          <Button variant="secondary" size="sm" className="self-start" onClick={() => navigator.clipboard.writeText(text).then(() => setCopied(true))}>
+            {copied ? t('rules.copied') : t('rules.copy')}
+          </Button>
+        )}
+      </div>
+    </details>
   )
 }

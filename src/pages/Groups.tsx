@@ -41,7 +41,7 @@ export default function Groups({ userId }: { userId: string }) {
       },
       {
         onSuccess: async ({ groupId }) => {
-          await navigate({ to: '/g/$groupId/rules', params: { groupId } })
+          await navigate({ to: '/g/$groupId/settings', params: { groupId } })
         },
       },
     )

@@ -259,6 +259,16 @@ export const actions = {
     })
   },
 
+  async setPaymentInstructions(a, caller) {
+    return writeGroup(checkId(a.groupId), async (tx) => {
+      const { group, members } = await loadGroup(a.groupId)
+      requireRole(members, caller.sub, ['TREASURER'])
+      const text = String(a.text ?? '').trim().slice(0, 1000)
+      tx.update('savings_group', { groupId: group.groupId }, { paymentInstructions: text || null })
+      return { ok: true }
+    })
+  },
+
   async drawPayoutOrder(a, caller) {
     return writeGroup(checkId(a.groupId), async (tx) => {
       const { group, constitution, members } = await loadGroup(a.groupId)

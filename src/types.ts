@@ -6,6 +6,7 @@ export interface Group {
   groupId: string
   name: string
   currency: string
+  paymentInstructions: string | null
   phase: string
   startedAt: string
   constitutionVersion: number

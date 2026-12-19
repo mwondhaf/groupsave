@@ -31,7 +31,10 @@ test('a treasurer creates a group and a new member joins from the invite link', 
   await screen.getByLabel('Your name (shown to members)').fill('Treasurer T')
   await screen.getByLabel('Contribution (UGX)').fill('50000')
   await screen.getByRole('button', 'Save').tap()
-  await expect(screen.getByRole('heading', `${group} — Group rules`)).toBeVisible()
+  await expect(screen.getByRole('heading', 'Settings')).toBeVisible()
+  await screen.getByLabel('How to pay').fill('MTN Mobile Money: 0772 000 000')
+  await screen.getByRole('button', 'Save').tap()
+  await expect(screen.getByText('Saved')).toBeVisible()
 
   await screen.getByRole('button', 'Invite a member').tap()
   const link = new URL((await browser.locator('code').textContent()) ?? '')

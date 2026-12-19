@@ -16,6 +16,7 @@ import { Route as ApiReceiptsIdRouteImport } from './routes/api.receipts.$id'
 import { Route as GGroupIdIndexRouteImport } from './routes/g.$groupId.index'
 import { Route as GGroupIdHistoryRouteImport } from './routes/g.$groupId.history'
 import { Route as GGroupIdRulesRouteImport } from './routes/g.$groupId.rules'
+import { Route as GGroupIdSettingsRouteImport } from './routes/g.$groupId.settings'
 import { Route as GGroupIdUnitTrustRouteImport } from './routes/g.$groupId.unit-trust'
 import { Route as GGroupIdVotesRouteImport } from './routes/g.$groupId.votes'
 import { Route as GGroupIdWelfareRouteImport } from './routes/g.$groupId.welfare'
@@ -56,6 +57,11 @@ const GGroupIdRulesRoute = GGroupIdRulesRouteImport.update({
   path: '/g/$groupId/rules',
   getParentRoute: () => rootRouteImport,
 } as any)
+const GGroupIdSettingsRoute = GGroupIdSettingsRouteImport.update({
+  id: '/g/$groupId/settings',
+  path: '/g/$groupId/settings',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const GGroupIdUnitTrustRoute = GGroupIdUnitTrustRouteImport.update({
   id: '/g/$groupId/unit-trust',
   path: '/g/$groupId/unit-trust',
@@ -84,6 +90,7 @@ export interface FileRoutesByFullPath {
   '/api/receipts/$id': typeof ApiReceiptsIdRoute
   '/g/$groupId/history': typeof GGroupIdHistoryRoute
   '/g/$groupId/rules': typeof GGroupIdRulesRoute
+  '/g/$groupId/settings': typeof GGroupIdSettingsRoute
   '/g/$groupId/unit-trust': typeof GGroupIdUnitTrustRoute
   '/g/$groupId/votes': typeof GGroupIdVotesRoute
   '/g/$groupId/welfare': typeof GGroupIdWelfareRoute
@@ -97,6 +104,7 @@ export interface FileRoutesByTo {
   '/api/receipts/$id': typeof ApiReceiptsIdRoute
   '/g/$groupId/history': typeof GGroupIdHistoryRoute
   '/g/$groupId/rules': typeof GGroupIdRulesRoute
+  '/g/$groupId/settings': typeof GGroupIdSettingsRoute
   '/g/$groupId/unit-trust': typeof GGroupIdUnitTrustRoute
   '/g/$groupId/votes': typeof GGroupIdVotesRoute
   '/g/$groupId/welfare': typeof GGroupIdWelfareRoute
@@ -111,6 +119,7 @@ export interface FileRoutesById {
   '/api/receipts/$id': typeof ApiReceiptsIdRoute
   '/g/$groupId/history': typeof GGroupIdHistoryRoute
   '/g/$groupId/rules': typeof GGroupIdRulesRoute
+  '/g/$groupId/settings': typeof GGroupIdSettingsRoute
   '/g/$groupId/unit-trust': typeof GGroupIdUnitTrustRoute
   '/g/$groupId/votes': typeof GGroupIdVotesRoute
   '/g/$groupId/welfare': typeof GGroupIdWelfareRoute
@@ -126,6 +135,7 @@ export interface FileRouteTypes {
     | '/api/receipts/$id'
     | '/g/$groupId/history'
     | '/g/$groupId/rules'
+    | '/g/$groupId/settings'
     | '/g/$groupId/unit-trust'
     | '/g/$groupId/votes'
     | '/g/$groupId/welfare'
@@ -139,6 +149,7 @@ export interface FileRouteTypes {
     | '/api/receipts/$id'
     | '/g/$groupId/history'
     | '/g/$groupId/rules'
+    | '/g/$groupId/settings'
     | '/g/$groupId/unit-trust'
     | '/g/$groupId/votes'
     | '/g/$groupId/welfare'
@@ -152,6 +163,7 @@ export interface FileRouteTypes {
     | '/api/receipts/$id'
     | '/g/$groupId/history'
     | '/g/$groupId/rules'
+    | '/g/$groupId/settings'
     | '/g/$groupId/unit-trust'
     | '/g/$groupId/votes'
     | '/g/$groupId/welfare'
@@ -166,6 +178,7 @@ export interface RootRouteChildren {
   ApiReceiptsIdRoute: typeof ApiReceiptsIdRoute
   GGroupIdHistoryRoute: typeof GGroupIdHistoryRoute
   GGroupIdRulesRoute: typeof GGroupIdRulesRoute
+  GGroupIdSettingsRoute: typeof GGroupIdSettingsRoute
   GGroupIdUnitTrustRoute: typeof GGroupIdUnitTrustRoute
   GGroupIdVotesRoute: typeof GGroupIdVotesRoute
   GGroupIdWelfareRoute: typeof GGroupIdWelfareRoute
@@ -224,6 +237,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof GGroupIdRulesRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/g/$groupId/settings': {
+      id: '/g/$groupId/settings'
+      path: '/g/$groupId/settings'
+      fullPath: '/g/$groupId/settings'
+      preLoaderRoute: typeof GGroupIdSettingsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/g/$groupId/unit-trust': {
       id: '/g/$groupId/unit-trust'
       path: '/g/$groupId/unit-trust'
@@ -262,6 +282,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiReceiptsIdRoute: ApiReceiptsIdRoute,
   GGroupIdHistoryRoute: GGroupIdHistoryRoute,
   GGroupIdRulesRoute: GGroupIdRulesRoute,
+  GGroupIdSettingsRoute: GGroupIdSettingsRoute,
   GGroupIdUnitTrustRoute: GGroupIdUnitTrustRoute,
   GGroupIdVotesRoute: GGroupIdVotesRoute,
   GGroupIdWelfareRoute: GGroupIdWelfareRoute,
