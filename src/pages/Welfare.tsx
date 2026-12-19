@@ -7,7 +7,7 @@ import { Input } from '@/components/ui/input'
 import { useState, type FormEvent } from 'react'
 import { queueWrite, useRegister, type Proposal } from '../api'
 import { live, METHODS, proposalUsed, txnRequired, welfare } from '../server/rules'
-import { formatDate, formatUGX, t } from '../i18n'
+import { formatDate, formatMoney, t } from '../i18n'
 import GroupNav from './GroupNav'
 import { describe, payloadOf } from './Votes'
 
@@ -52,7 +52,7 @@ export default function Welfare({ groupId, userId }: { groupId: string; userId: 
     <main className="flex flex-col gap-4">
       <GroupNav groupId={groupId} />
       <h1 className="font-serif text-4xl tracking-tight">{t('welfare.title')}</h1>
-      <Card><CardContent className="flex flex-col gap-1"><span className="text-xs tracking-wide text-muted-foreground uppercase">{t('welfare.balance')}</span><strong className="font-serif text-3xl">{formatUGX(welfare(entries))}</strong></CardContent></Card>
+      <Card><CardContent className="flex flex-col gap-1"><span className="text-xs tracking-wide text-muted-foreground uppercase">{t('welfare.balance')}</span><strong className="font-serif text-3xl">{formatMoney(welfare(entries))}</strong></CardContent></Card>
 
       {approved.length > 0 && (
         <>
@@ -63,7 +63,7 @@ export default function Welfare({ groupId, userId }: { groupId: string; userId: 
                 <span>{describe(p, name)}</span>
                 {treasurer && recording !== p.id && (
                   <Button onClick={() => setRecording(p.id)}>
-                    {t('welfare.record', { kind: t(`type.${p.kind}`), amount: formatUGX(Number(payloadOf(p).amount)) })}
+                    {t('welfare.record', { kind: t(`type.${p.kind}`), amount: formatMoney(Number(payloadOf(p).amount)) })}
                   </Button>
                 )}
                 {recording === p.id && <RecordForm p={p} onSubmit={(e) => record(e, p)} onCancel={() => setRecording(undefined)} />}
@@ -77,7 +77,7 @@ export default function Welfare({ groupId, userId }: { groupId: string; userId: 
         <>
           <h2 className="font-serif text-2xl">{t('welfare.coversOwed')}</h2>
           <div className="flex flex-col gap-2">
-            {covers.map((c) => <Card key={c.name}><CardContent className="font-serif">{c.name} · {formatUGX(c.owed)}</CardContent></Card>)}
+            {covers.map((c) => <Card key={c.name}><CardContent className="font-serif">{c.name} · {formatMoney(c.owed)}</CardContent></Card>)}
           </div>
         </>
       )}
@@ -91,7 +91,7 @@ export default function Welfare({ groupId, userId }: { groupId: string; userId: 
             <Card key={e.id}><CardContent className="flex flex-col gap-1">
               <div className="flex items-center justify-between gap-2">
                 <span className="font-serif">{t(`type.${e.type}`)}{e.userId ? ` · ${name(e.userId)}` : ''}</span>
-                <strong>{out ? '−' : '+'}{formatUGX(e.amount)}</strong>
+                <strong>{out ? '−' : '+'}{formatMoney(e.amount)}</strong>
               </div>
               <p className="text-xs tracking-wide text-muted-foreground uppercase">{formatDate(e.recordedAt)}{e.reason ? ` · ${e.reason}` : ''}</p>
             </CardContent></Card>

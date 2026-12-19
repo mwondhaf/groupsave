@@ -7,7 +7,7 @@ import type { MyGroups, Register } from './types'
 import { ApiError, type Op } from './offline/outbox'
 import { enqueue, list as outboxList } from './offline/outbox'
 import { cachedUser } from './authClient'
-import { t } from './i18n'
+import { setCurrency, t } from './i18n'
 import { QueryClient, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { createAsyncStoragePersister } from '@tanstack/query-async-storage-persister'
 import { del, get, set } from 'idb-keyval'
@@ -119,6 +119,7 @@ export function errorText(err: unknown): string {
 export function useRegister(groupId: string) {
   const qc = useQueryClient()
   const reg = useQuery({ queryKey: ['register', groupId], queryFn: () => loadRegister(groupId), refetchInterval: 30_000 })
+  setCurrency(reg.data?.group.currency)
   const outbox = useQuery({ queryKey: ['outbox', groupId], queryFn: () => outboxList(groupId), networkMode: 'always' })
   // Showing cached data: offline (query paused) or the last refresh failed.
   const stale = !!reg.data && (reg.fetchStatus === 'paused' || reg.isRefetchError)

@@ -2,7 +2,7 @@
 import { useState, type FormEvent } from 'react'
 import { Link, useNavigate } from '@tanstack/react-router'
 import { errorText, useCall, useMyGroups } from '../api'
-import { t } from '../i18n'
+import { CURRENCIES, t } from '../i18n'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Card, CardHeader, CardTitle } from '@/components/ui/card'
@@ -17,6 +17,7 @@ export default function Groups({ userId }: { userId: string }) {
   const create = useCall()
   const navigate = useNavigate()
   const [creating, setCreating] = useState(false)
+  const [currency, setCur] = useState<string>('UGX')
 
   function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
@@ -28,6 +29,7 @@ export default function Groups({ userId }: { userId: string }) {
         args: {
           name: String(f.get('name')).trim(),
           displayName: String(f.get('displayName')).trim(),
+          currency,
           contributionAmount: n('contributionAmount'),
           frequency: String(f.get('frequency')),
           deadlineDayOffset: n('deadlineDayOffset'),
@@ -101,7 +103,13 @@ export default function Groups({ userId }: { userId: string }) {
               <Input id="displayName" name="displayName" required maxLength={60} />
             </Field>
             <Field>
-              <FieldLabel htmlFor="contributionAmount">{t('form.contribution')}</FieldLabel>
+              <FieldLabel htmlFor="currency">{t('form.currency')}</FieldLabel>
+              <NativeSelect id="currency" value={currency} onChange={(e) => setCur(e.target.value)} className="w-full">
+                {CURRENCIES.map((c) => <NativeSelectOption key={c} value={c}>{c}</NativeSelectOption>)}
+              </NativeSelect>
+            </Field>
+            <Field>
+              <FieldLabel htmlFor="contributionAmount">{t('form.contribution', { currency })}</FieldLabel>
               <Input id="contributionAmount" name="contributionAmount" type="number" min={1} step={1} required inputMode="numeric" />
             </Field>
             <Field>
@@ -115,11 +123,11 @@ export default function Groups({ userId }: { userId: string }) {
               <Input id="deadlineDayOffset" name="deadlineDayOffset" type="number" min={0} max={27} defaultValue="7" required />
             </Field>
             <Field>
-              <FieldLabel htmlFor="lateFine">{t('form.lateFine')}</FieldLabel>
+              <FieldLabel htmlFor="lateFine">{t('form.lateFine', { currency })}</FieldLabel>
               <Input id="lateFine" name="lateFine" type="number" min={0} step={1} defaultValue="0" required inputMode="numeric" />
             </Field>
             <Field>
-              <FieldLabel htmlFor="welfareLevy">{t('form.levy')}</FieldLabel>
+              <FieldLabel htmlFor="welfareLevy">{t('form.levy', { currency })}</FieldLabel>
               <Input id="welfareLevy" name="welfareLevy" type="number" min={0} step={1} defaultValue="0" required inputMode="numeric" />
             </Field>
             <Field>

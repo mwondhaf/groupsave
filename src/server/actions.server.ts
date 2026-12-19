@@ -3,6 +3,7 @@
 import { env } from 'cloudflare:workers'
 import type { Approval, Constitution, Cycle, Group, Invite, LedgerRow, Membership, MyGroups, Proposal, Register, Vote, WithdrawalRequest } from '../types'
 import { all, one, writeGroup, type Tx } from './db.server'
+import { CURRENCIES } from '../i18n'
 import {
   allocatePayment, approvalsCount, checkRecordedAt, cycleDates, cyclesWithoutPayoutTo, decide, drawOrder,
   eligibleAt, exitStatus, fineToReverse, groupHasRoom, investedThisCycle, isReversed, isYearOld,
@@ -173,6 +174,8 @@ export const actions = {
     const displayName = String(a.displayName ?? '').trim()
     if (!name || !displayName) throw new RuleError('VALIDATION', 'name')
     if (!FREQUENCIES.includes(a.frequency)) throw new RuleError('VALIDATION', 'frequency')
+    const currency = a.currency ?? 'UGX'
+    if (!(CURRENCIES as readonly string[]).includes(currency)) throw new RuleError('VALIDATION', 'currency')
     const constitution = {
       version: 1,
       contributionAmount: int(a.contributionAmount, 'contributionAmount', 1),
@@ -187,7 +190,7 @@ export const actions = {
     }
     const groupId = crypto.randomUUID()
     return writeGroup(null, async (tx) => {
-      tx.insert('savings_group', { groupId, name, phase: 'FOUNDATION', startedAt: now().toISOString(), constitutionVersion: 1, rotation: 1, rotationsCompleted: 0 })
+      tx.insert('savings_group', { groupId, name, currency, phase: 'FOUNDATION', startedAt: now().toISOString(), constitutionVersion: 1, rotation: 1, rotationsCompleted: 0 })
       tx.insert('constitution_version', { groupId, ...constitution })
       tx.insert('membership', { groupId, userId: caller.sub, displayName, email: caller.email, role: 'TREASURER', status: 'ACTIVE' })
       return { groupId }
@@ -364,7 +367,7 @@ export const actions = {
       if (a.type === 'PAYOUT') {
         if (!payoutAllowed(members, entries, cycle.number, constitution.contributionAmount)) throw new RuleError('PAYOUT_BLOCKED')
         const potNow = pot(entries, cycle.number)
-        if (amount !== potNow) throw new RuleError('VALIDATION', `payout must equal the pot (UGX ${potNow})`)
+        if (amount !== potNow) throw new RuleError('VALIDATION', `payout must equal the pot (${group.currency} ${potNow})`)
         if (txn) await claimTxn(tx, group.groupId, method!, txn, id)
         // FR-012: a recipient who opted in has the pot invested for them instead of paid out.
         const recipient = members.find((m) => m.userId === cycle.recipientUserId)
@@ -382,7 +385,7 @@ export const actions = {
         const member = members.find((m) => m.userId === a.userId)
         if (!member || member.status !== 'EXITED') throw new RuleError('VALIDATION', 'refunds are for exited members')
         const due = refundDue(entries, member.userId, cyclesWithoutPayoutTo(cycles, member.userId))
-        if (amount > due) throw new RuleError('OVERPAYMENT', `refund due is UGX ${due}`)
+        if (amount > due) throw new RuleError('OVERPAYMENT', `refund due is ${group.currency} ${due}`)
         if (txn) await claimTxn(tx, group.groupId, method!, txn, id)
         return { entry: tx.insert('ledger_entry', { ...base, type: 'REFUND', userId: member.userId }) }
       }
@@ -393,11 +396,11 @@ export const actions = {
         if (!proposal || proposal.groupId !== group.groupId || proposal.kind !== a.type || proposal.status !== 'PASSED') throw new RuleError('NOT_APPROVED')
         if (proposalUsed(entries, proposal.id)) throw new RuleError('LOCKED', 'this vote has already been used')
         const p = parsePayload(proposal.payload)
-        if (amount > Number(p.amount)) throw new RuleError('OVERPAYMENT', `the vote approved UGX ${p.amount}`)
-        if (amount > welfare(entries)) throw new RuleError('VALIDATION', `the welfare fund holds UGX ${welfare(entries)}`)
+        if (amount > Number(p.amount)) throw new RuleError('OVERPAYMENT', `the vote approved ${group.currency} ${p.amount}`)
+        if (amount > welfare(entries)) throw new RuleError('VALIDATION', `the welfare fund holds ${group.currency} ${welfare(entries)}`)
         if (a.type === 'WELFARE_COVER') {
           const short = shortfall(entries, String(p.userId), cycle.number, constitution.contributionAmount)
-          if (amount > short) throw new RuleError('OVERPAYMENT', `shortfall is UGX ${short}`)
+          if (amount > short) throw new RuleError('OVERPAYMENT', `shortfall is ${group.currency} ${short}`)
         }
         if (txn) await claimTxn(tx, group.groupId, method!, txn, id)
         return {
@@ -415,13 +418,13 @@ export const actions = {
         let entry: Record<string, unknown> = { ...base, type: a.type }
         if (a.type === 'UT_DEPOSIT') {
           // Contribution and payout deposits come from recordPayment / PAYOUT; here only the welfare fund.
-          if (amount > welfare(entries)) throw new RuleError('VALIDATION', `the welfare fund holds UGX ${welfare(entries)}`)
+          if (amount > welfare(entries)) throw new RuleError('VALIDATION', `the welfare fund holds ${group.currency} ${welfare(entries)}`)
           entry = { ...entry, source: 'WELFARE' }
         }
         if (a.type === 'UT_WITHDRAWAL') {
           const request = a.refId ? await one<WithdrawalRequest>('SELECT * FROM withdrawal_request WHERE id = ?', String(a.refId)) : null
           if (!request || request.groupId !== group.groupId || request.status !== 'APPROVED') throw new RuleError('NOT_APPROVED')
-          if (amount !== request.amount) throw new RuleError('VALIDATION', `the request was for UGX ${request.amount}`)
+          if (amount !== request.amount) throw new RuleError('VALIDATION', `the request was for ${group.currency} ${request.amount}`)
           entry = { ...entry, refId: request.id, reason: request.reason }
           tx.update('withdrawal_request', { id: request.id }, { status: 'EXECUTED' })
         }
@@ -548,7 +551,7 @@ export const actions = {
       if (lock) throw new RuleError('LOCKED', lock)
       const amount = int(a.amount, 'amount', 1)
       const value = utValue(await loadEntries(group.groupId))
-      if (value != null && amount > value) throw new RuleError('VALIDATION', `the last statement value is UGX ${value}`)
+      if (value != null && amount > value) throw new RuleError('VALIDATION', `the last statement value is ${group.currency} ${value}`)
       const reason = String(a.reason ?? '').trim()
       if (!reason) throw new RuleError('VALIDATION', 'reason')
       const request = tx.insert('withdrawal_request', { id: crypto.randomUUID(), groupId: group.groupId, amount, reason, status: 'PENDING', requestedBy: caller.sub })

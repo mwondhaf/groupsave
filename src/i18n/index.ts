@@ -17,13 +17,20 @@ export function setLanguage(l: Lang) {
 
 export function t(key: string, vars: Record<string, string | number> = {}, l: Lang = lang): string {
   const s = dicts[l][key] ?? dicts.en[key] ?? key
-  return s.replace(/\{(\w+)\}/g, (_, k: string) => String(vars[k] ?? ''))
+  return s.replace(/\{(\w+)\}/g, (_, k: string) => String(vars[k] ?? (k === 'currency' ? currency : '')))
 }
 
 export const missingKeys = (l: Lang) => Object.keys(en).filter((k) => !(k in dicts[l]))
 
-const ugx = new Intl.NumberFormat('en-UG', { maximumFractionDigits: 0 })
-export const formatUGX = (n: number) => `UGX ${ugx.format(n)}`
+/** Currencies a group can keep its money in. Amounts are whole units of it. */
+export const CURRENCIES = ['UGX', 'KES', 'SAR', 'AED', 'USD', 'KWD', 'JOD'] as const
+// ponytail: one currency per page (the open group's), set by useRegister; pass it explicitly if a page ever mixes groups.
+let currency = 'UGX'
+export const setCurrency = (c: string | undefined) => { currency = c ?? 'UGX' }
+export const getCurrency = () => currency
+
+const whole = new Intl.NumberFormat('en-UG', { maximumFractionDigits: 0 })
+export const formatMoney = (n: number) => `${currency} ${whole.format(n)}`
 
 export const formatDate = (iso: string) =>
   new Intl.DateTimeFormat('en-UG', { timeZone: 'Africa/Kampala', dateStyle: 'medium', timeStyle: 'short' }).format(new Date(iso))
@@ -40,4 +47,4 @@ export const cycleLabel = (iso: string, frequency: string) =>
   frequency === 'MONTHLY' ? formatMonth(iso, true) : new Intl.DateTimeFormat('en-UG', { timeZone: tz, day: 'numeric', month: 'short' }).format(new Date(iso))
 const compact = new Intl.NumberFormat('en-UG', { notation: 'compact', maximumFractionDigits: 1 })
 /** "UGX 1.2M": for tight spaces (chart targets), never for the record itself. */
-export const formatUGXShort = (n: number) => `UGX ${compact.format(n)}`
+export const formatMoneyShort = (n: number) => `${currency} ${compact.format(n)}`

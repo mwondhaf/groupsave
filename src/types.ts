@@ -5,6 +5,7 @@ import type { Entry } from './server/rules'
 export interface Group {
   groupId: string
   name: string
+  currency: string
   phase: string
   startedAt: string
   constitutionVersion: number

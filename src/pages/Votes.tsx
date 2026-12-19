@@ -9,7 +9,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { useState, type FormEvent } from 'react'
 import { errorText, useCall, useRegister, type Membership, type Proposal, type Register } from '../api'
 import { isYearOld, PROPOSAL_KINDS, RULE_FIELDS, votesNeeded, type ProposalKind } from '../server/rules'
-import { formatDate, formatUGX, t } from '../i18n'
+import { formatDate, formatMoney, t } from '../i18n'
 import GroupNav from './GroupNav'
 
 export const payloadOf = (p: Proposal): Record<string, unknown> =>
@@ -20,9 +20,9 @@ export function describe(p: Proposal, name: (id?: unknown) => string): string {
   const x = payloadOf(p)
   switch (p.kind) {
     case 'WELFARE_OUT':
-      return `${t('kind.WELFARE_OUT')}: ${formatUGX(Number(x.amount))}${x.userId ? ` → ${name(x.userId)}` : ''} — ${x.reason}`
+      return `${t('kind.WELFARE_OUT')}: ${formatMoney(Number(x.amount))}${x.userId ? ` → ${name(x.userId)}` : ''} — ${x.reason}`
     case 'WELFARE_COVER':
-      return `${t('kind.WELFARE_COVER')}: ${name(x.userId)}, ${formatUGX(Number(x.amount))}`
+      return `${t('kind.WELFARE_COVER')}: ${name(x.userId)}, ${formatMoney(Number(x.amount))}`
     case 'ROLE_CHANGE':
       return `${t('kind.ROLE_CHANGE')}: ${name(x.userId)} → ${t(`role.${x.role}`)}`
     case 'INVESTED_PERCENT':

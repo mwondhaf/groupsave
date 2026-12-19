@@ -1,5 +1,5 @@
 // WhatsApp summary (FR-019). Never includes transaction IDs or photos.
-import { formatDay, formatUGX, t, type Lang } from '../i18n'
+import { formatDay, formatMoney, t, type Lang } from '../i18n'
 
 export interface SummaryMember {
   name: string
@@ -23,12 +23,12 @@ export function buildCycleSummary(d: SummaryData, lang?: Lang): string {
     t('share.recipient', { name: d.recipient, deadline: formatDay(d.deadline) }, lang),
     '',
     ...d.members.map((m) =>
-      m.owes > 0 ? t('share.owes', { name: m.name, amount: formatUGX(m.owes) }, lang) : t('share.paid', { name: m.name }, lang),
+      m.owes > 0 ? t('share.owes', { name: m.name, amount: formatMoney(m.owes) }, lang) : t('share.paid', { name: m.name }, lang),
     ),
-    ...d.members.filter((m) => (m.cover ?? 0) > 0).map((m) => t('share.cover', { name: m.name, amount: formatUGX(m.cover!) }, lang)),
+    ...d.members.filter((m) => (m.cover ?? 0) > 0).map((m) => t('share.cover', { name: m.name, amount: formatMoney(m.cover!) }, lang)),
     '',
-    t('share.pot', { amount: formatUGX(d.pot) }, lang),
-    t('share.welfare', { amount: formatUGX(d.welfare) }, lang),
+    t('share.pot', { amount: formatMoney(d.pot) }, lang),
+    t('share.welfare', { amount: formatMoney(d.welfare) }, lang),
   ]
   return lines.join('\n')
 }

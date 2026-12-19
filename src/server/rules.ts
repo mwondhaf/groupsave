@@ -190,7 +190,7 @@ export function allocatePayment(
   const cover = take(o.cover)
   if (cover > 0) parts.push({ type: 'COVER_REPAYMENT', amount: cover })
 
-  if (left > 0) throw new RuleError('OVERPAYMENT', `UGX ${left} more than owed`)
+  if (left > 0) throw new RuleError('OVERPAYMENT', `${left} more than owed`)
   return parts
 }
 

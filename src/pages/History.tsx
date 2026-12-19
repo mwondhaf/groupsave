@@ -5,7 +5,7 @@ import { Bars, StepLine } from '@/components/charts'
 import { Link } from '@tanstack/react-router'
 import { useRegister } from '../api'
 import { cycleStats, heldOverTime, paidGrid, wasDue } from '../lib/stats'
-import { cycleLabel, formatDay, formatMonth, formatUGX, formatUGXShort, t } from '../i18n'
+import { cycleLabel, formatDay, formatMonth, formatMoney, formatMoneyShort, t } from '../i18n'
 import GroupNav from './GroupNav'
 
 export default function History({ groupId }: { groupId: string }) {
@@ -33,7 +33,7 @@ export default function History({ groupId }: { groupId: string }) {
           <Card>
             <CardHeader>
               <CardDescription className="text-xs tracking-wide uppercase">{t('hist.collected')}</CardDescription>
-              <CardTitle className="font-serif text-3xl font-normal tabular-nums">{formatUGX(stats.reduce((s, x) => s + x.collected, 0))}</CardTitle>
+              <CardTitle className="font-serif text-3xl font-normal tabular-nums">{formatMoney(stats.reduce((s, x) => s + x.collected, 0))}</CardTitle>
             </CardHeader>
             <CardContent>
               <Bars
@@ -46,7 +46,7 @@ export default function History({ groupId }: { groupId: string }) {
                 }))}
                 target={stats[stats.length - 1]!.expected}
                 targetLabel={t('hist.target')}
-                format={formatUGX}
+                format={formatMoney}
               />
             </CardContent>
           </Card>
@@ -55,10 +55,10 @@ export default function History({ groupId }: { groupId: string }) {
             <Card>
               <CardHeader>
                 <CardDescription className="text-xs tracking-wide uppercase">{t('hist.held')}</CardDescription>
-                <CardTitle className="font-serif text-3xl font-normal tabular-nums">{formatUGX(held[held.length - 1]!.value)}</CardTitle>
+                <CardTitle className="font-serif text-3xl font-normal tabular-nums">{formatMoney(held[held.length - 1]!.value)}</CardTitle>
               </CardHeader>
               <CardContent className="flex flex-col gap-3">
-                {held.length > 1 && <StepLine points={held} format={formatUGX} formatAt={formatDay} />}
+                {held.length > 1 && <StepLine points={held} format={formatMoney} formatAt={formatDay} />}
                 <p className="text-xs text-muted-foreground">{t('hist.heldHint')}</p>
               </CardContent>
             </Card>
@@ -86,7 +86,7 @@ export default function History({ groupId }: { groupId: string }) {
                           const state = !wasDue(m, s.number, paid) ? 'notDue' : paid >= c.contributionAmount ? 'full' : paid > 0 ? 'part' : 'none'
                           return (
                             <td key={s.number} className="px-1 py-2 text-center">
-                              <PayMark state={state} label={`${m.displayName}, ${formatMonth(s.startsAt)}: ${t(MARK[state])}${paid ? ` (${formatUGX(paid)})` : ''}`} />
+                              <PayMark state={state} label={`${m.displayName}, ${formatMonth(s.startsAt)}: ${t(MARK[state])}${paid ? ` (${formatMoney(paid)})` : ''}`} />
                             </td>
                           )
                         })}
@@ -111,14 +111,14 @@ export default function History({ groupId }: { groupId: string }) {
                     <li key={s.number} className="flex flex-col gap-2 px-4 py-3">
                       <div className="flex items-baseline justify-between gap-3">
                         <span className="font-medium">{t('hist.cycleRow', { n: s.number, month: formatMonth(s.startsAt) })}</span>
-                        <span className="text-sm tabular-nums">{formatUGX(s.collected)} <span className="text-muted-foreground">/ {formatUGXShort(s.expected)}</span></span>
+                        <span className="text-sm tabular-nums">{formatMoney(s.collected)} <span className="text-muted-foreground">/ {formatMoneyShort(s.expected)}</span></span>
                       </div>
                       <div className="h-1.5 overflow-hidden rounded-full bg-muted" role="img" aria-label={`${Math.round(share * 100)}%`}>
                         <div className="h-full rounded-full bg-primary" style={{ width: `${share * 100}%` }} />
                       </div>
                       <p className="text-xs text-muted-foreground">
                         {t('hist.receives', { name: name(s.recipientUserId) })} · {t('hist.paidOf', { paid: s.paidCount, due: s.dueCount })}
-                        {s.fines > 0 && ` · ${t('hist.fines', { amount: formatUGX(s.fines) })}`}
+                        {s.fines > 0 && ` · ${t('hist.fines', { amount: formatMoney(s.fines) })}`}
                       </p>
                     </li>
                   )

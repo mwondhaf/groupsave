@@ -7,7 +7,7 @@ import { Bars } from '@/components/charts'
 import { useRegister } from '../api'
 import { live, owes, owesTotal } from '../server/rules'
 import { cycleStats, memberTotals, paidGrid, payoutTurn, wasDue } from '../lib/stats'
-import { cycleLabel, formatDate, formatMonth, formatUGX, t } from '../i18n'
+import { cycleLabel, formatDate, formatMonth, formatMoney, t } from '../i18n'
 import GroupNav from './GroupNav'
 
 const CHARGE = new Set(['FINE']) // charged to the member, not money moved: shown muted
@@ -51,27 +51,27 @@ export default function Member({ groupId, memberId, userId }: { groupId: string;
       </div>
 
       <div className="grid grid-cols-2 gap-2">
-        <Stat label={t('me.saved')} value={formatUGX(totals.saved)} note={totals.covered ? t('me.covered', { amount: formatUGX(totals.covered) }) : undefined} />
+        <Stat label={t('me.saved')} value={formatMoney(totals.saved)} note={totals.covered ? t('me.covered', { amount: formatMoney(totals.covered) }) : undefined} />
         <Stat
           label={t('me.owesNow')}
-          value={owedTotal ? formatUGX(owedTotal) : t('me.nothingOwed')}
+          value={owedTotal ? formatMoney(owedTotal) : t('me.nothingOwed')}
           tone={owedTotal ? 'bad' : 'good'}
           note={owedTotal ? [
-            owed.contribution && t('reg.contributionOwed', { amount: formatUGX(owed.contribution) }),
-            owed.levy && t('reg.levyOwed', { amount: formatUGX(owed.levy) }),
-            owed.fines && t('reg.finesOwed', { amount: formatUGX(owed.fines) }),
-            owed.cover && t('reg.coverOwed', { amount: formatUGX(owed.cover) }),
+            owed.contribution && t('reg.contributionOwed', { amount: formatMoney(owed.contribution) }),
+            owed.levy && t('reg.levyOwed', { amount: formatMoney(owed.levy) }),
+            owed.fines && t('reg.finesOwed', { amount: formatMoney(owed.fines) }),
+            owed.cover && t('reg.coverOwed', { amount: formatMoney(owed.cover) }),
           ].filter(Boolean).join(' · ') : undefined}
         />
         <Stat
           label={t('me.payout')}
-          value={turn.received ? t('me.received', { amount: formatUGX(turn.received.amount) }) : turn.current ? t('me.turnNow') : turn.position ? t('me.turn', { pos: turn.position, of: turn.of ?? '?' }) : '—'}
+          value={turn.received ? t('me.received', { amount: formatMoney(turn.received.amount) }) : turn.current ? t('me.turnNow') : turn.position ? t('me.turn', { pos: turn.position, of: turn.of ?? '?' }) : '—'}
           note={turn.received ? t('me.receivedWhen', { n: turn.received.cycle, month: formatMonth(turn.received.at) })
             : turn.current && n ? t('me.receivedWhen', { n, month: formatMonth(cycles.find((x) => x.number === n)?.startsAt ?? new Date().toISOString()) })
             : turn.expectedCycle && turn.expectedAt ? t('me.turnWhen', { n: turn.expectedCycle, month: formatMonth(turn.expectedAt) })
             : !turn.position ? t('me.noTurn') : undefined}
         />
-        <Stat label={t('me.other')} value={formatUGX(totals.levies + totals.finesPaid)} note={totals.refunds ? t('reg.refundDue', { amount: formatUGX(totals.refunds) }) : undefined} />
+        <Stat label={t('me.other')} value={formatMoney(totals.levies + totals.finesPaid)} note={totals.refunds ? t('reg.refundDue', { amount: formatMoney(totals.refunds) }) : undefined} />
       </div>
 
       {mine.length > 0 && (
@@ -84,7 +84,7 @@ export default function Member({ groupId, memberId, userId }: { groupId: string;
               data={mine.map((s) => ({ key: s.number, label: cycleLabel(s.startsAt, c.frequency), value: paid.get(s.number) ?? 0, current: s.number === n, detail: t('hist.cycleRow', { n: s.number, month: formatMonth(s.startsAt) }) }))}
               target={c.contributionAmount}
               targetLabel={t('hist.target')}
-              format={formatUGX}
+              format={formatMoney}
               height={96}
             />
           </CardContent>
@@ -111,7 +111,7 @@ export default function Member({ groupId, memberId, userId }: { groupId: string;
                       </span>
                     </span>
                     <span className="flex flex-col items-end gap-1">
-                      <span className="text-right text-sm leading-tight tabular-nums">{formatUGX(p)}<br /><span className="text-xs text-muted-foreground">{t('me.of', { due: formatUGX(c.contributionAmount) })}</span></span>
+                      <span className="text-right text-sm leading-tight tabular-nums">{formatMoney(p)}<br /><span className="text-xs text-muted-foreground">{t('me.of', { due: formatMoney(c.contributionAmount) })}</span></span>
                       {full ? <Badge>{t('reg.paidInFull')}</Badge> : late ? <Badge variant="destructive">{t('reg.late')}</Badge> : <Badge variant="outline">{p ? t('hist.part') : t('hist.unpaid')}</Badge>}
                     </span>
                   </li>
@@ -137,7 +137,7 @@ export default function Member({ groupId, memberId, userId }: { groupId: string;
                       {formatDate(e.recordedAt)}{e.paymentMethod ? ` · ${t(`method.${e.paymentMethod}`)}` : ''}{e.transactionId ? ` · ${e.transactionId}` : ''}
                     </span>
                   </span>
-                  <span className={CHARGE.has(e.type) ? 'shrink-0 tabular-nums text-muted-foreground' : 'shrink-0 font-medium tabular-nums'}>{formatUGX(e.amount)}</span>
+                  <span className={CHARGE.has(e.type) ? 'shrink-0 tabular-nums text-muted-foreground' : 'shrink-0 font-medium tabular-nums'}>{formatMoney(e.amount)}</span>
                 </li>
               ))}
             </ul>

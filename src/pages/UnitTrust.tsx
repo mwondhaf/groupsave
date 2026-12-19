@@ -8,7 +8,7 @@ import { Input } from '@/components/ui/input'
 import { useState, type FormEvent } from 'react'
 import { errorText, queueWrite, receiptUrl, useCall, useRegister } from '../api'
 import { approvalsCount, live, METHODS, txnRequired, utBookValue, utLockReason, utValue, welfare } from '../server/rules'
-import { formatDate, formatUGX, t } from '../i18n'
+import { formatDate, formatMoney, t } from '../i18n'
 import { resizeImage } from '../lib/resizeImage'
 import GroupNav from './GroupNav'
 
@@ -55,10 +55,10 @@ export default function UnitTrust({ groupId, userId }: { groupId: string; userId
       ) : (
         <>
           <div className="grid grid-cols-2 gap-2">
-            <Card><CardContent className="flex flex-col gap-1"><span className="text-xs tracking-wide text-muted-foreground uppercase">{t('ut.deposited')}</span><strong className="font-serif text-2xl">{formatUGX(book)}</strong></CardContent></Card>
-            <Card><CardContent className="flex flex-col gap-1"><span className="text-xs tracking-wide text-muted-foreground uppercase">{t('ut.value')}</span><strong className="font-serif text-2xl">{value == null ? t('ut.noValue') : formatUGX(value)}</strong></CardContent></Card>
+            <Card><CardContent className="flex flex-col gap-1"><span className="text-xs tracking-wide text-muted-foreground uppercase">{t('ut.deposited')}</span><strong className="font-serif text-2xl">{formatMoney(book)}</strong></CardContent></Card>
+            <Card><CardContent className="flex flex-col gap-1"><span className="text-xs tracking-wide text-muted-foreground uppercase">{t('ut.value')}</span><strong className="font-serif text-2xl">{value == null ? t('ut.noValue') : formatMoney(value)}</strong></CardContent></Card>
             {value != null && (
-              <Card><CardContent className="flex flex-col gap-1"><span className="text-xs tracking-wide text-muted-foreground uppercase">{t('ut.growth')}</span><strong className="font-serif text-2xl">{value - book >= 0 ? '+' : '−'}{formatUGX(Math.abs(value - book))}</strong></CardContent></Card>
+              <Card><CardContent className="flex flex-col gap-1"><span className="text-xs tracking-wide text-muted-foreground uppercase">{t('ut.growth')}</span><strong className="font-serif text-2xl">{value - book >= 0 ? '+' : '−'}{formatMoney(Math.abs(value - book))}</strong></CardContent></Card>
             )}
           </div>
 
@@ -98,7 +98,7 @@ export default function UnitTrust({ groupId, userId }: { groupId: string; userId
               return (
                 <Card key={w.id}><CardContent className="flex flex-col gap-2">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="font-serif">{formatUGX(w.amount)} · {w.reason}</span>
+                    <span className="font-serif">{formatMoney(w.amount)} · {w.reason}</span>
                     <Badge variant="outline">{t(`ut.status.${w.status}`)}</Badge>
                   </div>
                   <p className="text-xs tracking-wide text-muted-foreground uppercase">{t('ut.approvals', { n: approvalsCount(mine), required: c.signatoriesRequired })}</p>
@@ -125,7 +125,7 @@ export default function UnitTrust({ groupId, userId }: { groupId: string; userId
               <Card key={e.id}><CardContent className="flex flex-col gap-1">
                 <div className="flex items-center justify-between gap-2">
                   <span className="font-serif">{t(`type.${e.type}`)}{e.userId ? ` · ${name(e.userId)}` : ''}{e.source ? ` (${t(`source.${e.source}`)})` : ''}</span>
-                  <strong>{formatUGX(e.amount)}</strong>
+                  <strong>{formatMoney(e.amount)}</strong>
                 </div>
                 <p className="text-xs tracking-wide text-muted-foreground uppercase">{formatDate(e.recordedAt)}{e.reason ? ` · ${e.reason}` : ''}</p>
                 {e.receiptKey && (

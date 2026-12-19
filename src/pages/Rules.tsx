@@ -12,7 +12,7 @@ import { Link } from '@tanstack/react-router'
 import { errorText, useCall, useRegister } from '../api'
 import { isYearOld } from '../server/rules'
 import GroupNav from './GroupNav'
-import { formatUGX, t } from '../i18n'
+import { formatMoney, t } from '../i18n'
 
 export default function Rules({ groupId, userId }: { groupId: string; userId: string }) {
   const { reg, error: loadError } = useRegister(groupId)
@@ -51,10 +51,10 @@ export default function Rules({ groupId, userId }: { groupId: string; userId: st
 
       <Card>
         <CardContent className="flex flex-col gap-3">
-          <p className="flex flex-col gap-1"><span className="text-xs tracking-wide text-muted-foreground uppercase">{t('form.contribution')}</span><span>{formatUGX(c.contributionAmount)} · {t(`freq.${c.frequency}`)}</span></p>
+          <p className="flex flex-col gap-1"><span className="text-xs tracking-wide text-muted-foreground uppercase">{t('form.contribution')}</span><span>{formatMoney(c.contributionAmount)} · {t(`freq.${c.frequency}`)}</span></p>
           <p className="flex flex-col gap-1"><span className="text-xs tracking-wide text-muted-foreground uppercase">{t('form.deadlineDays')}</span><span>{c.deadlineDayOffset}</span></p>
-          <p className="flex flex-col gap-1"><span className="text-xs tracking-wide text-muted-foreground uppercase">{t('form.lateFine')}</span><span>{formatUGX(c.lateFine)}</span></p>
-          <p className="flex flex-col gap-1"><span className="text-xs tracking-wide text-muted-foreground uppercase">{t('form.levy')}</span><span>{formatUGX(c.welfareLevy)}</span></p>
+          <p className="flex flex-col gap-1"><span className="text-xs tracking-wide text-muted-foreground uppercase">{t('form.lateFine')}</span><span>{formatMoney(c.lateFine)}</span></p>
+          <p className="flex flex-col gap-1"><span className="text-xs tracking-wide text-muted-foreground uppercase">{t('form.levy')}</span><span>{formatMoney(c.welfareLevy)}</span></p>
           <p className="flex flex-col gap-1"><span className="text-xs tracking-wide text-muted-foreground uppercase">{t('form.signatories')}</span><span>{c.signatoriesRequired}</span></p>
           {c.exitRules && <p className="flex flex-col gap-1"><span className="text-xs tracking-wide text-muted-foreground uppercase">{t('form.exitRules')}</span><span>{c.exitRules}</span></p>}
         </CardContent>

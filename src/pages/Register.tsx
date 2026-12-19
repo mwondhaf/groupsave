@@ -18,7 +18,7 @@ import GroupNav from './GroupNav'
 import {
   cyclesWithoutPayoutTo, investedThisCycle, isReversed, METHODS, owes, owesTotal, payoutAllowed, pot, refundDue, txnRequired, welfare,
 } from '../server/rules'
-import { cycleLabel, formatDate, formatDay, formatMonth, formatUGX, t } from '../i18n'
+import { cycleLabel, formatDate, formatDay, formatMonth, formatMoney, t } from '../i18n'
 import { cycleStats, memberTotals } from '../lib/stats'
 import { initials } from './Member'
 import { resizeImage } from '../lib/resizeImage'
@@ -136,8 +136,8 @@ export default function Register({ groupId, userId }: { groupId: string; userId:
         <>
           <p className="text-xs tracking-wide text-muted-foreground uppercase">{t('reg.cycle', { n: cycle.number, name: name(cycle.recipientUserId), deadline: formatDay(cycle.deadline) })}</p>
           <div className="grid grid-cols-2 gap-2">
-            <Card><CardContent className="flex flex-col gap-1"><span className="text-xs tracking-wide text-muted-foreground uppercase">{t('reg.pot')}</span><strong className="font-serif text-3xl">{formatUGX(potNow)}</strong></CardContent></Card>
-            <Card><CardContent className="flex flex-col gap-1"><span className="text-xs tracking-wide text-muted-foreground uppercase">{t('reg.welfare')}</span><strong className="font-serif text-3xl">{formatUGX(welfare(entries))}</strong></CardContent></Card>
+            <Card><CardContent className="flex flex-col gap-1"><span className="text-xs tracking-wide text-muted-foreground uppercase">{t('reg.pot')}</span><strong className="font-serif text-3xl">{formatMoney(potNow)}</strong></CardContent></Card>
+            <Card><CardContent className="flex flex-col gap-1"><span className="text-xs tracking-wide text-muted-foreground uppercase">{t('reg.welfare')}</span><strong className="font-serif text-3xl">{formatMoney(welfare(entries))}</strong></CardContent></Card>
           </div>
           <div className="noprint flex flex-wrap gap-2">
             <Button variant="secondary" onClick={share}>{t('reg.share')}</Button>
@@ -156,7 +156,7 @@ export default function Register({ groupId, userId }: { groupId: string; userId:
                   data={stats.slice(-12).map((s) => ({ key: s.number, label: cycleLabel(s.startsAt, c.frequency), value: s.collected, current: s.number === cycle.number, detail: t('hist.paidOf', { paid: s.paidCount, due: s.dueCount }) }))}
                   target={stats[stats.length - 1]!.expected}
                   targetLabel={t('hist.target')}
-                  format={formatUGX}
+                  format={formatMoney}
                   height={88}
                 />
                 <Link to="/g/$groupId/history" params={{ groupId }} className="inline-flex items-center gap-1 self-end text-xs tracking-wide text-primary uppercase">
@@ -188,7 +188,7 @@ export default function Register({ groupId, userId }: { groupId: string; userId:
                 {m.total === 0 ? (cycle && m.status !== 'EXITED' && m.status !== 'WAITING' ? <Badge>{t('reg.paidInFull')}</Badge> : '') : (
                   <>
                     {m.late && <Badge variant="destructive">{t('reg.late')}</Badge>}
-                    {t('reg.owes')} {formatUGX(m.total)}
+                    {t('reg.owes')} {formatMoney(m.total)}
                   </>
                 )}
               </span>
@@ -196,17 +196,17 @@ export default function Register({ groupId, userId }: { groupId: string; userId:
             {m.total > 0 && (
               <p className="text-xs tracking-wide text-muted-foreground uppercase">
                 {[
-                  m.owed.contribution && t('reg.contributionOwed', { amount: formatUGX(m.owed.contribution) }),
-                  m.owed.levy && t('reg.levyOwed', { amount: formatUGX(m.owed.levy) }),
-                  m.owed.fines && t('reg.finesOwed', { amount: formatUGX(m.owed.fines) }),
-                  m.owed.cover && t('reg.coverOwed', { amount: formatUGX(m.owed.cover) }),
+                  m.owed.contribution && t('reg.contributionOwed', { amount: formatMoney(m.owed.contribution) }),
+                  m.owed.levy && t('reg.levyOwed', { amount: formatMoney(m.owed.levy) }),
+                  m.owed.fines && t('reg.finesOwed', { amount: formatMoney(m.owed.fines) }),
+                  m.owed.cover && t('reg.coverOwed', { amount: formatMoney(m.owed.cover) }),
                 ].filter(Boolean).join(' · ')}
               </p>
             )}
             {(m.refund > 0 || m.invested > 0) && (
               <p className="text-xs text-muted-foreground">
-                {m.refund > 0 && t('reg.refundDue', { amount: formatUGX(m.refund) })}
-                {m.invested > 0 && ` · ${t('reg.invested', { amount: formatUGX(m.invested) })}`}
+                {m.refund > 0 && t('reg.refundDue', { amount: formatMoney(m.refund) })}
+                {m.invested > 0 && ` · ${t('reg.invested', { amount: formatMoney(m.invested) })}`}
               </p>
             )}
             {treasurer && cycle && (
@@ -245,7 +245,7 @@ export default function Register({ groupId, userId }: { groupId: string; userId:
           title={canPayOut ? undefined : t('error.PAYOUT_BLOCKED')}
           onClick={() => queue('recordEntry', { type: 'PAYOUT', amount: potNow, paymentMethod: 'CASH' })}
         >
-          {t('reg.recordPayout', { amount: formatUGX(potNow) })}
+          {t('reg.recordPayout', { amount: formatMoney(potNow) })}
         </Button>
       )}
       {treasurer && cycle && !canPayOut && <p className="text-sm text-muted-foreground">{t('error.PAYOUT_BLOCKED')}</p>}
@@ -260,7 +260,7 @@ export default function Register({ groupId, userId }: { groupId: string; userId:
             <Card key={k}>
               <CardContent className="flex flex-col gap-1">
               <div className="flex items-center justify-between gap-2">
-                <span className={reversed ? 'text-muted-foreground line-through' : undefined}>{name(first.userId)} · {parts.map((p) => `${t(`type.${p.type}`)} ${formatUGX(p.amount)}`).join(' + ')}</span>
+                <span className={reversed ? 'text-muted-foreground line-through' : undefined}>{name(first.userId)} · {parts.map((p) => `${t(`type.${p.type}`)} ${formatMoney(p.amount)}`).join(' + ')}</span>
                 {reversed && <Badge variant="outline">{t('reg.reversed')}</Badge>}
               </div>
               <p className="text-xs tracking-wide text-muted-foreground uppercase">
@@ -328,7 +328,7 @@ function PaymentFields({ m }: { m: Row }) {
 
 function OutboxRow({ item, name }: { item: OutboxItem; name: (id?: string | null) => string }) {
   const a = item.args as { userId?: string; amount?: number; type?: string }
-  const label = `${name(a.userId)} ${a.amount ? formatUGX(a.amount) : ''} ${a.type ? t(`type.${a.type}`) : ''}`
+  const label = `${name(a.userId)} ${a.amount ? formatMoney(a.amount) : ''} ${a.type ? t(`type.${a.type}`) : ''}`
   if (item.status === 'REJECTED') {
     return (
       <Alert variant="destructive">
@@ -364,9 +364,9 @@ function Standing({ groupId, row, saved }: { groupId: string; row: Row; saved: n
           <span className="flex flex-col gap-1">
             <span className="text-xs tracking-wide text-muted-foreground uppercase">{t('me.standing')}</span>
             <span className={paid ? 'font-serif text-2xl' : 'font-serif text-2xl text-destructive'}>
-              {paid ? t('reg.paidInFull') : `${t('reg.owes')} ${formatUGX(row.total)}`}
+              {paid ? t('reg.paidInFull') : `${t('reg.owes')} ${formatMoney(row.total)}`}
             </span>
-            <span className="text-xs text-muted-foreground">{t('me.saved')}: {formatUGX(saved)}</span>
+            <span className="text-xs text-muted-foreground">{t('me.saved')}: {formatMoney(saved)}</span>
           </span>
           <span className="inline-flex shrink-0 items-center gap-1 text-xs tracking-wide text-primary uppercase">{t('me.view')}<ChevronRightIcon className="size-3.5" /></span>
         </CardContent>
