@@ -44,7 +44,7 @@ export default function Votes({ groupId, userId }: { groupId: string; userId: st
       {action.error && <p role="alert" className="error">{errorText(action.error)}</p>}
 
       <h2>{t('votes.open')}</h2>
-      {open.length === 0 && <p className="hint">{t('votes.none')}</p>}
+      {open.length === 0 && <p className="empty">{t('votes.none')}</p>}
       <ul className="list">
         {open.map((p) => {
           const mine = reg.votes.find((v) => v.proposalId === p.id && v.userId === userId)

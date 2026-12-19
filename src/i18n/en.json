@@ -134,6 +134,7 @@
   "welfare.coversOwed": "Covers being repaid",
   "welfare.approved": "Approved by vote — not yet recorded",
   "welfare.record": "Record {kind} of {amount}",
+  "welfare.empty": "Nothing recorded yet. Levies, fines and welfare payouts will show here.",
   "welfare.history": "Money in and out",
   "ut.title": "Unit trust",
   "ut.notice": "Returns are not guaranteed. This app only records what the group does; it is not financial advice.",

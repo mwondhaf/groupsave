@@ -35,10 +35,17 @@
 @media (prefers-color-scheme: dark) {
   :root { --text: #ecebee; --muted: #a9a3b0; --bg: #151417; --card: #222025; --border: #38353c; --accent: #4cc38a; --late: #f2b8b5; }
 }
-body { margin: 0; }
+:root {
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --late-tint: color-mix(in srgb, var(--late) 9%, var(--card));
+  --accent-tint: color-mix(in srgb, var(--accent) 12%, var(--card));
+}
+body { margin: 0; -webkit-tap-highlight-color: transparent; }
+::selection { background: color-mix(in srgb, var(--accent) 28%, transparent); }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .app { max-width: 720px; margin: 0 auto; padding: 0 16px 48px; }
 header { padding: 12px 0; border-bottom: 1px solid var(--border); margin-bottom: 8px; }
-h1 { font-size: 1.5rem; margin: 12px 0 4px; }
+h1 { font-size: 1.5rem; line-height: 1.25; margin: 12px 0 4px; text-wrap: balance; }
 h2 { font-size: 1.15rem; margin: 24px 0 8px; }
 a { color: var(--accent); }
 .auth-hint { text-align: center; color: var(--muted); padding: 16px 8px 0; margin: 0; }
@@ -48,52 +55,88 @@ a { color: var(--accent); }
 .spread { justify-content: space-between; }
 .hint { color: var(--muted); }
 .error { color: var(--late); font-weight: 600; }
-.banner { background: var(--card); border-left: 4px solid var(--muted); padding: 8px 12px; }
-.banner.warn { border-left-color: var(--late); font-weight: 600; }
-.tabs { gap: 14px; padding: 4px 0; overflow-x: auto; flex-wrap: nowrap; }
-.tabs a { white-space: nowrap; text-decoration: none; padding: 6px 0; }
-.tabs a.active { font-weight: 700; border-bottom: 2px solid var(--accent); }
+.banner { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; }
+.banner.warn { background: var(--late-tint); border-color: color-mix(in srgb, var(--late) 35%, transparent); font-weight: 600; }
+.empty { color: var(--muted); padding: 12px; border: 1px dashed var(--border); border-radius: 10px; margin: 8px 0; }
+
+/* Group tabs: scroll sideways on small phones; the fade says there is more. */
+.tabs { gap: 4px; overflow-x: auto; flex-wrap: nowrap; scrollbar-width: none;
+  mask-image: linear-gradient(to right, #000 calc(100% - 24px), transparent); }
+.tabs a { white-space: nowrap; text-decoration: none; padding: 0 8px; min-height: 44px; display: inline-flex; align-items: center;
+  color: var(--muted); border-bottom: 2px solid transparent; transition: color 150ms ease, border-color 150ms ease; }
+.tabs a.active { color: var(--accent); font-weight: 700; border-bottom-color: var(--accent); }
+.tabs a.back { padding: 0 8px 0 0; color: var(--accent); }
+.tabs a:last-child { margin-right: 24px; }
 .break { word-break: break-all; }
 
 button, .button, select, input, textarea { font: inherit; }
 button, .button {
   min-height: 44px; padding: 0 16px; border-radius: 8px; border: 0; cursor: pointer;
-  background: var(--accent); color: #fff; text-decoration: none; display: inline-flex; align-items: center;
+  background: var(--accent); color: #fff; text-decoration: none; display: inline-flex; align-items: center; justify-content: center;
+  transition: transform 140ms var(--ease-out), background-color 150ms ease, opacity 150ms ease;
 }
+button:active:not(:disabled), .button:active { transform: scale(0.96); }
 button:disabled { opacity: 0.45; cursor: not-allowed; }
 button.secondary { background: var(--card); color: var(--text); border: 1px solid var(--border); }
 button.link { background: none; color: var(--accent); padding: 0 4px; min-height: 32px; text-decoration: underline; }
+@media (hover: hover) and (pointer: fine) {
+  button:hover:not(:disabled), .button:hover { background: color-mix(in srgb, var(--accent) 88%, #000); }
+  button.secondary:hover:not(:disabled) { background: color-mix(in srgb, var(--card) 92%, var(--text)); }
+  button.link:hover { background: none; }
+  .tabs a:hover { color: var(--text); }
+}
 select, input, textarea { min-height: 44px; padding: 6px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg); color: var(--text); box-sizing: border-box; }
 
 .form { display: grid; gap: 12px; margin: 12px 0; padding: 12px; background: var(--card); border-radius: 12px; }
+.form > * { min-width: 0; }
+.form > :is(h2, p):first-child { margin-top: 0; }
 .form label { display: grid; gap: 4px; }
+.form label > :is(input, select, textarea) { width: 100%; min-width: 0; }
 .form label.row { display: flex; }
+.form label.row > input { width: auto; }
 .otp [data-slot="otp-input-group"] { display: flex; gap: 8px; }
-.otp [data-slot="otp-input-slot"] { width: 44px; height: 52px; font-size: 1.4rem; }
+.otp [data-slot="otp-input-slot"] { width: 44px; height: 52px; font-size: 1.4rem; font-variant-numeric: tabular-nums; }
 [data-slot="checkbox"] {
   width: 26px; height: 26px; min-height: 0; padding: 0; flex: none; justify-content: center;
   background: var(--bg); color: #fff; border: 2px solid var(--muted); border-radius: 6px;
 }
 [data-slot="checkbox"][data-checked] { background: var(--accent); border-color: var(--accent); }
+[data-slot="checkbox"]:active { transform: none; }
 
-.list { list-style: none; padding: 0; margin: 8px 0; display: grid; gap: 8px; }
-.list > li { padding: 10px 12px; background: var(--card); border-radius: 10px; display: grid; gap: 6px; }
-.list > li.late { border-left: 4px solid var(--late); }
+/* Lists of cards. Status is a tint plus a text label, never colour alone. */
+.list { list-style: none; padding: 0; margin: 8px 0; display: grid; gap: 8px; font-variant-numeric: tabular-nums; }
+.list > li { padding: 10px 12px; background: var(--card); border: 1px solid transparent; border-radius: 10px; display: grid; gap: 6px; }
+.list > li.late, .outbox > li.rejected { background: var(--late-tint); border-color: color-mix(in srgb, var(--late) 30%, transparent); }
 .list > li.reversed > :first-child { text-decoration: line-through; color: var(--muted); }
-.outbox > li.pending { border-left: 4px solid var(--muted); }
-.outbox > li.rejected { border-left: 4px solid var(--late); }
+.outbox > li.pending { border: 1px dashed var(--muted); }
+/* A card that is one link: the whole card is the tap target. */
+.list > li:has(> .card-link) { padding: 0; }
+.card-link { display: block; padding: 12px; min-height: 24px; color: var(--text); font-weight: 600; text-decoration: none;
+  border-radius: 10px; transition: transform 140ms var(--ease-out), background-color 150ms ease; }
+.card-link:active { transform: scale(0.98); }
+@media (hover: hover) and (pointer: fine) { .card-link:hover { background: color-mix(in srgb, var(--card) 92%, var(--text)); } }
+
+.pill { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 0.875rem; font-weight: 600; }
+.pill.ok { background: var(--accent-tint); color: var(--accent); }
+.pill.late { background: color-mix(in srgb, var(--late) 14%, transparent); color: var(--late); }
 
 .totals { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 12px 0; }
 .totals > div { background: var(--card); border-radius: 10px; padding: 10px 12px; display: grid; }
-.totals strong { font-size: 1.3rem; }
-.facts { display: grid; grid-template-columns: max-content 1fr; gap: 4px 12px; }
-.facts dt { color: var(--muted); }
-.facts dd { margin: 0; }
+.totals span { color: var(--muted); font-size: 0.875rem; }
+.totals strong { font-size: 1.3rem; font-variant-numeric: tabular-nums; }
+/* Label above value: labels are long and values must never be clipped on a phone. */
+.facts { display: grid; margin: 12px 0; }
+.facts dt { color: var(--muted); font-size: 0.875rem; padding-top: 8px; }
+.facts dd { margin: 0; padding-bottom: 8px; border-bottom: 1px solid var(--border); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 
 .dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
 .dot.on { background: var(--accent); }
 .dot.off { background: var(--late); }
 
+@media (prefers-reduced-motion: reduce) {
+  button, .button, .card-link { transition: background-color 150ms ease, opacity 150ms ease; }
+  button:active:not(:disabled), .button:active, .card-link:active { transform: none; }
+}
 @media print {
   .noprint, header { display: none !important; }
   .list > li { background: none; border: 1px solid #ccc; break-inside: avoid; }

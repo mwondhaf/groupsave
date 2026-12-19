@@ -147,9 +147,9 @@ export default function Register({ groupId, userId }: { groupId: string; userId:
               <strong>{m.displayName}</strong>
               <span>
                 {m.status !== 'ACTIVE' && <em>{t(`status.${m.status}`)} · </em>}
-                {m.total === 0 ? (cycle && m.status !== 'EXITED' && m.status !== 'WAITING' ? `✅ ${t('reg.paidInFull')}` : '') : (
+                {m.total === 0 ? (cycle && m.status !== 'EXITED' && m.status !== 'WAITING' ? <span className="pill ok">{t('reg.paidInFull')}</span> : '') : (
                   <>
-                    {m.late && <b>{t('reg.late')} · </b>}
+                    {m.late && <><span className="pill late">{t('reg.late')}</span>{' '}</>}
                     {t('reg.owes')} {formatUGX(m.total)}
                   </>
                 )}

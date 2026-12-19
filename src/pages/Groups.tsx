@@ -48,11 +48,11 @@ export default function Groups({ userId }: { userId: string }) {
     <main>
       <h1>{t('groups.title')}</h1>
       {error && <p role="alert" className="error">{errorText(error)}</p>}
-      {mine.data && groups.length === 0 && <p>{t('groups.none')}</p>}
+      {mine.data && groups.length === 0 && <p className="empty">{t('groups.none')}</p>}
       <ul className="list">
         {groups.map((g) => (
           <li key={g.groupId}>
-            <Link to="/g/$groupId" params={{ groupId: g.groupId }}>{g.name}</Link>
+            <Link className="card-link" to="/g/$groupId" params={{ groupId: g.groupId }}>{g.name}</Link>
           </li>
         ))}
       </ul>

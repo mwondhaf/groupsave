@@ -83,6 +83,7 @@ export default function Welfare({ groupId, userId }: { groupId: string; userId: 
       )}
 
       <h2>{t('welfare.history')}</h2>
+      {history.length === 0 && <p className="empty">{t('welfare.empty')}</p>}
       <ul className="list">
         {history.map((e) => {
           const out = e.type === 'WELFARE_OUT' || e.type === 'WELFARE_COVER' || e.type === 'UT_DEPOSIT'
