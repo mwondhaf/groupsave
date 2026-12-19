@@ -1,5 +1,4 @@
-// GroupSave Worker: TanStack Start + D1 + R2 + Cron (plan.md). IDs are filled in by automatic
-// provisioning on first deploy; secrets (BETTER_AUTH_SECRET, PILOT_CREATORS, RESEND_API_KEY) via
+// GroupSave Worker: TanStack Start + D1 + R2 + Cron (plan.md). Secrets (BETTER_AUTH_SECRET, PILOT_CREATORS, RESEND_API_KEY) via
 // `wrangler secret put`, and `.dev.vars` locally.
 {
   "$schema": "node_modules/wrangler/config-schema.json",
@@ -7,10 +6,10 @@
   "main": "src/server.ts",
   "compatibility_date": "2026-12-01",
   "compatibility_flags": ["nodejs_compat"],
-  "d1_databases": [{ "binding": "DB", "database_name": "groupsave", "migrations_dir": "migrations" }],
+  "d1_databases": [{ "binding": "DB", "database_name": "groupsave", "database_id": "f8f50526-254b-4d6c-956a-92da1e01a98a", "migrations_dir": "migrations" }],
   "r2_buckets": [{ "binding": "RECEIPTS", "bucket_name": "groupsave-receipts" }],
   "triggers": { "crons": ["*/15 * * * *"] },
-  "vars": { "EMAIL_FROM": "GroupSave <onboarding@resend.dev>" },
+  "vars": { "EMAIL_FROM": "GroupSave <onboarding@resend.dev>", "BETTER_AUTH_URL": "https://groupsave.boxkubox.workers.dev" },
   "observability": { "enabled": true, "head_sampling_rate": 1 },
   "upload_source_maps": true
 }

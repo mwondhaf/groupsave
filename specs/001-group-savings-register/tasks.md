@@ -89,7 +89,7 @@ the plan asks: D1 constraint behaviour (`tests/db.test.ts`).
 
 - [X] T035 Delete `amplify/`, `amplify_outputs.json`, `amplify.yml`, `.amplify/` *(the two untracked sandbox outputs are gitignored and kept until T039)*; `rg -i "amplify|cognito|appsync" src tests` returns nothing; `npx tsc --noEmit` and `npx vitest run` green
 - [X] T036 [P] Add a test in `tests/rules.test.ts` (or `tests/db.test.ts`) that fails if any file in `src/server/` contains `UPDATE ledger_entry` or `DELETE FROM ledger_entry` (research R2)
-- [ ] T037 Deploy: `npx wrangler login` (owner), `npx wrangler d1 create groupsave` + `r2 bucket create groupsave-receipts` (if not done), `npx wrangler d1 migrations apply groupsave --remote`, `wrangler secret put BETTER_AUTH_SECRET`, `PILOT_CREATORS` and `RESEND_API_KEY`, set `EMAIL_FROM` to an address on a domain verified in Resend, `npm run deploy`; sign in on the `*.workers.dev` URL
+- [X] T037 Deploy: `npx wrangler login` (owner), `npx wrangler d1 create groupsave` + `r2 bucket create groupsave-receipts` (if not done), `npx wrangler d1 migrations apply groupsave --remote`, `wrangler secret put BETTER_AUTH_SECRET`, `PILOT_CREATORS` and `RESEND_API_KEY`, set `EMAIL_FROM` to an address on a domain verified in Resend, `npm run deploy`; sign in on the `*.workers.dev` URL
 - [ ] T038 Run the full quickstart walk-through on the deployed Worker from a low-end Android phone on 3G, including airplane-mode recording (owner)
 - [ ] T039 Tear down the AWS Amplify sandbox (`npx ampx sandbox delete`) and the Amplify Hosting app `groupsave` — only after the owner confirms T038 (owner decision)
 - [ ] T040 [P] *(deferred — product owner)* Fill `src/i18n/lg.json`; then make the sign-in email bilingual in `src/server/auth.ts`
