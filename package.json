@@ -11,7 +11,9 @@
     "cf-typegen": "wrangler types",
     "db:migrate": "wrangler d1 migrations apply groupsave --local",
     "test": "vitest run",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "e2e": "E2E_TELEMETRY_DISABLED=1 e2e run",
+    "predev": "wrangler d1 migrations apply groupsave --local"
   },
   "dependencies": {
     "@tanstack/query-async-storage-persister": "^5.108.9",
@@ -28,10 +30,12 @@
   },
   "devDependencies": {
     "@cloudflare/vite-plugin": "^1.72.3",
+    "@e2e-dev/web": "^0.17.2",
     "@types/node": "^26.6.12",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.1",
+    "e2e": "^0.26.1",
     "typescript": "~5.9",
     "vite": "^8.4.3",
     "vitest": "^5.1.2",

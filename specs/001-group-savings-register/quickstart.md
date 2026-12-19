@@ -12,6 +12,7 @@ npx wrangler d1 migrations apply groupsave --local
 cp .dev.vars.example .dev.vars              # BETTER_AUTH_SECRET, PILOT_CREATORS, RESEND_API_KEY (optional)
 npm run dev                                 # Vite + Workers runtime on http://localhost:5173
 npx vitest run                              # rules, outbox, share, i18n, D1 constraint tests
+npm run e2e                                 # browser test (e2e.com, locators only): sign-in, create group, invite, join; starts the dev server; wait 1 min between runs (code rate limit)
 ```
 
 Deploy:
