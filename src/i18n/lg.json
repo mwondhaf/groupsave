@@ -471,5 +471,13 @@
   "settings.tab.group": "Ekibiina",
   "settings.tab.payments": "Okusasula",
   "settings.tab.members": "Bammemba",
-  "settings.tab.payouts": "Okugabula"
+  "settings.tab.payouts": "Okugabula",
+  "pay.howSheetHint": "Sindika okusasula kwo ng'okozesa ebikwata ku nsonga bino okuva ku treasurer.",
+  "savings.interestEarned": "Omugabo gwo gw'omukisa",
+  "savings.interestYear": "{amount} mu myezi 12 egiyise",
+  "savings.interestShares": "Emigabo gy'omukisa ku bammemba",
+  "savings.interestSharesHint": "Omuwendo buli membemba gw'afunye okuva ku mukisa gw'amabanja mu kiseera kino.",
+  "savings.noInterest": "Tewali mugabo gw'omukisa.",
+  "savings.interestTotal": "Omugabo gwonna",
+  "me.interestEarned": "omukisa {amount}"
 }

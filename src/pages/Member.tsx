@@ -55,7 +55,11 @@ export default function Member({ groupId, memberId, userId }: { groupId: string;
       </div>
 
       <div className="grid grid-cols-2 gap-2">
-        <Stat label={t('me.saved')} value={formatMoney(totals.saved)} note={totals.covered ? t('me.covered', { amount: formatMoney(totals.covered) }) : undefined} />
+        <Stat
+          label={t('me.saved')}
+          value={formatMoney(totals.saved)}
+          note={[totals.covered ? t('me.covered', { amount: formatMoney(totals.covered) }) : '', totals.interest ? t('me.interestEarned', { amount: formatMoney(totals.interest) }) : ''].filter(Boolean).join(' · ') || undefined}
+        />
         <Stat
           label={t('me.owesNow')}
           value={owedTotal ? formatMoney(owedTotal) : t('me.nothingOwed')}

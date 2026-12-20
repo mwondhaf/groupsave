@@ -18,7 +18,7 @@ import { resizeImage } from '../lib/resizeImage'
 import PeriodFilter from '../components/PeriodFilter'
 import { ACTIVITY_KINDS, inActivityKind, inPeriod, type ActivityKind, type Period } from '../lib/filters'
 import {
-  freeSavings, loanFloat, loanInterestTotal, loanOverdue, loanSecondersNeeded, loanTotals,
+  freeSavings, interestEarned, loanFloat, loanInterestTotal, loanOverdue, loanSecondersNeeded, loanTotals,
   METHODS, savingsBalance, savingsPool, txnRequired,
 } from '../server/rules'
 import GroupNav from './GroupNav'
@@ -40,6 +40,7 @@ export default function Savings({ groupId, userId, openDeposit = false }: { grou
   const [payInterestOnly, setPayInterestOnly] = useState(true)
   const [activityPeriod, setActivityPeriod] = useState<Period>('all')
   const [activityKind, setActivityKind] = useState<ActivityKind>('all')
+  const [sharesPeriod, setSharesPeriod] = useState<Period>('all')
   const [error, setError] = useState<string>()
 
   if (!reg) return <p>{loadError ?? t('app.loading')}</p>
@@ -58,6 +59,14 @@ export default function Savings({ groupId, userId, openDeposit = false }: { grou
   const activity = [...entries]
     .filter((e) => inPeriod(e.recordedAt, activityPeriod) && inActivityKind(e.type, activityKind))
     .sort((a, b) => b.recordedAt.localeCompare(a.recordedAt)).slice(0, 50)
+  const myInterest = interestEarned(entries, userId)
+  const myInterestYear = interestEarned(entries.filter((e) => inPeriod(e.recordedAt, '1y')), userId)
+  const sharesEntries = entries.filter((e) => e.type === 'SAVINGS_INTEREST' && inPeriod(e.recordedAt, sharesPeriod))
+  const sharesByMember = members
+    .map((m) => ({ userId: m.userId, name: m.displayName, amount: interestEarned(sharesEntries, m.userId) }))
+    .filter((x) => x.amount > 0)
+    .sort((a, b) => b.amount - a.amount)
+  const sharesTotal = sharesByMember.reduce((sum, x) => sum + x.amount, 0)
   const secondersOf = (loanId: string) => loanSeconders.filter((s) => s.loanId === loanId)
   const pending = loans.filter((l) => l.status === 'PENDING' || l.status === 'APPROVED')
   const past = loans.filter((l) => l.status === 'CLOSED' || l.status === 'DEFAULTED' || l.status === 'REJECTED')
@@ -150,6 +159,15 @@ export default function Savings({ groupId, userId, openDeposit = false }: { grou
         <Card size="sm"><CardContent className="flex flex-col gap-1"><span className="text-xs tracking-wide text-muted-foreground uppercase">{t('savings.yourSavings')}</span><strong className="font-serif text-2xl tabular-nums">{formatMoney(myBalance)}</strong></CardContent></Card>
         <Card size="sm"><CardContent className="flex flex-col gap-1"><span className="text-xs tracking-wide text-muted-foreground uppercase">{t('savings.available')}</span><strong className="font-serif text-2xl tabular-nums">{formatMoney(myFree)}</strong></CardContent></Card>
       </div>
+      <Card size="sm">
+        <CardContent className="flex items-center justify-between gap-3">
+          <span className="flex flex-col gap-1">
+            <span className="text-xs tracking-wide text-muted-foreground uppercase">{t('savings.interestEarned')}</span>
+            <strong className="font-serif text-2xl tabular-nums">{formatMoney(myInterest)}</strong>
+          </span>
+          <span className="text-right text-xs text-muted-foreground">{t('savings.interestYear', { amount: formatMoney(myInterestYear) })}</span>
+        </CardContent>
+      </Card>
 
       <Tabs value={tab} onValueChange={(v) => setTab(v as 'savings' | 'loans')}>
         <TabsList className="grid w-full grid-cols-2">
@@ -220,6 +238,37 @@ export default function Savings({ groupId, userId, openDeposit = false }: { grou
                       </div>
                     )
                   })}
+                </Card>
+              )}
+            </div>
+          </AccordionContent>
+        </AccordionItem>
+      </Accordion>
+
+      <Accordion className="rounded-xl bg-card ring-1 ring-foreground/10">
+        <AccordionItem value="interest-shares" className="border-b-0">
+          <AccordionTrigger className="px-4 py-3">{t('savings.interestShares')}</AccordionTrigger>
+          <AccordionContent className="px-4">
+            <div className="flex flex-col gap-3">
+              <p className="text-xs text-muted-foreground">{t('savings.interestSharesHint')}</p>
+              <PeriodFilter value={sharesPeriod} onChange={setSharesPeriod} />
+              {sharesByMember.length === 0 ? (
+                <Empty><EmptyHeader><EmptyDescription>{t('savings.noInterest')}</EmptyDescription></EmptyHeader></Empty>
+              ) : (
+                <Card className="gap-0 py-0">
+                  {sharesByMember.map((x) => (
+                    <div key={x.userId} className="flex items-center justify-between gap-2 border-b border-border/60 px-4 py-3 last:border-b-0">
+                      <span className="truncate font-serif">{x.name}</span>
+                      <span className="text-right tabular-nums">
+                        <strong>{formatMoney(x.amount)}</strong>
+                        <span className="block text-xs text-muted-foreground">{Math.round((100 * x.amount) / sharesTotal)}%</span>
+                      </span>
+                    </div>
+                  ))}
+                  <div className="flex items-center justify-between gap-2 bg-muted/50 px-4 py-3 font-medium">
+                    <span>{t('savings.interestTotal')}</span>
+                    <strong className="tabular-nums">{formatMoney(sharesTotal)}</strong>
+                  </div>
                 </Card>
               )}
             </div>

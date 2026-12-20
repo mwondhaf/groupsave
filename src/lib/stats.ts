@@ -79,6 +79,7 @@ export function memberTotals(entries: Entry[], userId: string) {
     levies: sum('LEVY'),
     finesPaid: sum('FINE_PAYMENT'),
     refunds: sum('REFUND'),
+    interest: sum('SAVINGS_INTEREST'),
   }
 }
 

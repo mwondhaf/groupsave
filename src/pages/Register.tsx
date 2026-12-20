@@ -6,17 +6,18 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { Empty, EmptyDescription, EmptyHeader } from '@/components/ui/empty'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import { Bars } from '@/components/charts'
-import { BookOpenIcon, ChevronRightIcon, EllipsisIcon, ImageIcon, Share2Icon, Undo2Icon, WalletIcon } from 'lucide-react'
+import { ChevronRightIcon, EllipsisIcon, ImageIcon, Share2Icon, Undo2Icon, WalletIcon } from 'lucide-react'
 import { toast } from 'sonner'
 import PeriodFilter from '../components/PeriodFilter'
 import { inLedgerKind, inPeriod, LEDGER_KINDS, type LedgerKind, type Period } from '../lib/filters'
 import { Field, FieldGroup, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
-import { useEffect, useState, type FormEvent } from 'react'
+import { useState, type FormEvent } from 'react'
 import { Link } from '@tanstack/react-router'
 import { errorText, queueWrite, receiptUrl, useCall, useRegister, type Proposal, type LedgerRow, type Membership, type Register as Reg } from '../api'
 import { confirm, dismiss, type Op, type OutboxItem } from '../offline/outbox'
@@ -194,6 +195,7 @@ export default function Register({ groupId, userId }: { groupId: string; userId:
                   height={64}
                 />
               )}
+              <HowToPay groupId={groupId} text={group.paymentInstructions} treasurer={treasurer} />
             </CardContent>
           </Card>
           {meRow && (
@@ -208,10 +210,6 @@ export default function Register({ groupId, userId }: { groupId: string; userId:
               )}
             />
           )}
-          <HowToPay groupId={groupId} text={group.paymentInstructions} open={!!meRow && meRow.total > 0} treasurer={treasurer} />
-          <Link to="/guide/$groupId" params={{ groupId }} className="inline-flex items-center gap-2 self-start text-xs tracking-wide text-primary uppercase">
-            <BookOpenIcon className="size-4" />{t('guide.title')}<ChevronRightIcon className="size-3.5" />
-          </Link>
         </>
       )}
 
@@ -540,34 +538,38 @@ function Standing({ groupId, row, savingsFree, busy, onUseSavings }: {
   )
 }
 
-/** How to pay the group, as the treasurer wrote it; open by default while you owe. */
-function HowToPay({ groupId, text, open, treasurer }: { groupId: string; text: string | null; open: boolean; treasurer: boolean }) {
+/** How to pay the group, as the treasurer wrote it, opened from the cycle card in a sheet. */
+function HowToPay({ groupId, text, treasurer }: { groupId: string; text: string | null; treasurer: boolean }) {
+  const [open, setOpen] = useState(false)
   const [copied, setCopied] = useState(false)
-  const [value, setValue] = useState<string[]>(open ? ['how'] : [])
-  useEffect(() => { if (open) setValue(['how']) }, [open])
   if (!text) {
     return treasurer ? (
-      <Link to="/g/$groupId/settings" params={{ groupId }} className="text-sm text-primary">{t('pay.howAdd')} →</Link>
+      <Link to="/g/$groupId/settings" params={{ groupId }} className="self-start text-sm text-primary">{t('pay.howAdd')} →</Link>
     ) : null
   }
   return (
-    <Accordion value={value} onValueChange={setValue} className="rounded-xl bg-card text-sm ring-1 ring-foreground/10">
-      <AccordionItem value="how" className="border-b-0">
-        <AccordionTrigger className="min-h-11 px-4 py-2">
-          <span className="inline-flex items-center gap-2 text-xs tracking-wide uppercase"><WalletIcon className="size-4 text-primary" />{t('pay.howTitle')}</span>
-        </AccordionTrigger>
-        <AccordionContent className="px-4 pb-4">
-          <div className="flex flex-col gap-2">
-            <p className="whitespace-pre-line">{text}</p>
+    <>
+      <Button variant="secondary" className="w-full justify-between" onClick={() => setOpen(true)}>
+        <span className="inline-flex items-center gap-2"><WalletIcon className="size-4 text-primary" />{t('pay.howTitle')}</span>
+        <ChevronRightIcon className="size-4 text-muted-foreground" />
+      </Button>
+      <Sheet open={open} onOpenChange={setOpen}>
+        <SheetContent side="bottom" className="mx-auto max-h-[85dvh] w-full max-w-[640px] overflow-y-auto rounded-t-2xl">
+          <SheetHeader className="px-4 pt-4">
+            <SheetTitle className="font-serif text-2xl font-normal">{t('pay.howTitle')}</SheetTitle>
+            <SheetDescription>{t('pay.howSheetHint')}</SheetDescription>
+          </SheetHeader>
+          <div className="flex flex-col gap-3 px-4 pb-4">
+            <p className="whitespace-pre-line text-sm">{text}</p>
             {navigator.clipboard && (
               <Button variant="secondary" size="sm" className="self-start" onClick={() => navigator.clipboard.writeText(text).then(() => { setCopied(true); toast.success(t('rules.copied')) })}>
                 {copied ? t('rules.copied') : t('rules.copy')}
               </Button>
             )}
           </div>
-        </AccordionContent>
-      </AccordionItem>
-    </Accordion>
+        </SheetContent>
+      </Sheet>
+    </>
   )
 }
 

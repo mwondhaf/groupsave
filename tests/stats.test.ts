@@ -34,7 +34,8 @@ test('money held over time: in minus out, one point per day', () => {
 })
 
 test('member totals', () => {
-  expect(memberTotals(entries, 'b')).toMatchObject({ saved: 10000, levies: 1000, finesPaid: 0 })
+  expect(memberTotals(entries, 'b')).toMatchObject({ saved: 10000, levies: 1000, finesPaid: 0, interest: 0 })
+  expect(memberTotals([...entries, e('10', 'SAVINGS_INTEREST', 500, 'b', null, '02-11')], 'b')).toMatchObject({ interest: 500 })
 })
 
 test('payout turn: received, or expected from the order', async () => {

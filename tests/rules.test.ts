@@ -5,7 +5,7 @@ import {
   investedThisCycle, lateMembers, live, nextRecipient, normaliseTxnId, owes, ownPaidThisCycle,
   paidThisCycle, payoutAllowed, possibleCashDuplicate, pot, refundDue, roleChangeError, RuleError,
   hasStarted, OFFSET, offsetThisCycle, readmitStatus, swapOrder, txnRequired, utBookValue, utValue, welfare, type Entry, type Member,
-  allocateInterest, defaultSeizures, freeSavings, loanFloat, loanInterestTotal, loanMonthlyInterest, loanOverdue, loanSecondersNeeded, loanTotals,
+  allocateInterest, defaultSeizures, freeSavings, interestEarned, loanFloat, loanInterestTotal, loanMonthlyInterest, loanOverdue, loanSecondersNeeded, loanTotals,
   pledgedSavings, savingsBalance, savingsPool, type LoanLike, type SeconderLike,
 } from '../src/server/rules'
 
@@ -337,9 +337,13 @@ describe('savings and loans', () => {
       e({ type: 'SAVINGS_INTEREST', amount: 5_000, userId: 'a' }),
       e({ type: 'SAVINGS_WITHDRAWAL', amount: 20_000, userId: 'a' }),
       e({ type: 'SAVINGS_SEIZED', amount: 10_000, userId: 'a' }),
+      e({ type: 'SAVINGS_INTEREST', amount: 2_000, userId: 'b' }),
     ]
     expect(savingsBalance(entries, 'a')).toBe(75_000)
-    expect(savingsBalance(entries, 'b')).toBe(0)
+    expect(savingsBalance(entries, 'b')).toBe(2_000)
+    expect(interestEarned(entries, 'a')).toBe(5_000)
+    expect(interestEarned(entries, 'b')).toBe(2_000)
+    expect(interestEarned(entries)).toBe(7_000)
   })
 
   it('pool cash: deposits and loan interest in, withdrawals and loans out, principal back in', () => {

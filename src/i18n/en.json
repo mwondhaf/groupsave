@@ -471,5 +471,13 @@
   "settings.tab.group": "Group",
   "settings.tab.payments": "Payments",
   "settings.tab.members": "Members",
-  "settings.tab.payouts": "Payouts"
+  "settings.tab.payouts": "Payouts",
+  "pay.howSheetHint": "Send your payment using these details from your treasurer.",
+  "savings.interestEarned": "Your interest earned",
+  "savings.interestYear": "{amount} in the last 12 months",
+  "savings.interestShares": "Interest shares by member",
+  "savings.interestSharesHint": "How much each member earned from loan interest in this period.",
+  "savings.noInterest": "No interest shares yet.",
+  "savings.interestTotal": "Total shared",
+  "me.interestEarned": "interest {amount}"
 }

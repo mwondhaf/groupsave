@@ -149,6 +149,7 @@ test('a treasurer creates a group and a new member joins from the invite link', 
   await expect(screen.getByText('Outstanding UGX 125,000')).toBeVisible()
   await expect(screen.getByText('Interest paid UGX 5,000')).toBeVisible()
   await screen.getByRole('tab', { name: 'Savings', exact: true }).tap()
+  await expect(screen.getByText('Your interest earned')).toBeVisible()
   await screen.getByRole('button', { name: 'Savings & loan activity' }).tap()
   await expect(screen.getByRole('button', { name: 'All time' })).toBeVisible()
 

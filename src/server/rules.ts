@@ -494,6 +494,11 @@ export function savingsPool(entries: Entry[]): number {
   return inCash + sum(l, (e) => e.type === 'LOAN_PRINCIPAL') - outCash
 }
 
+/** Interest shares credited to a member's savings (or the whole group when userId is omitted). */
+export function interestEarned(entries: Entry[], userId?: string): number {
+  return sum(live(entries), (e) => e.type === 'SAVINGS_INTEREST' && (userId == null || e.userId === userId))
+}
+
 /** Savings locked as the borrower's float or pledged by seconders on open loans. */
 export function pledgedSavings(loans: LoanLike[], seconders: SeconderLike[], userId: string): number {
   const open = new Map(loans.filter((l) => loanOpenStatus(l.status)).map((l) => [l.id, l]))
