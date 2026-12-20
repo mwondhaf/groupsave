@@ -1,6 +1,7 @@
-// US1 onboarding on a phone-sized screen: a treasurer signs in and creates a group, invites by link,
-// and a new member signs in (surviving a tab reload mid-sign-in) and joins. Two codes per run:
-// the sign-in limit is 3 a minute, so wait a minute between runs.
+// US1 onboarding plus the treasurer flows on a phone-sized screen: create a group, rename it, add
+// members without the app, invite by link, draw and swap turns, readmit a member, record a full
+// cycle, start the next round from Settings, and let a new member join. Two codes per run: the
+// sign-in limit is 3 a minute, so wait a minute between runs.
 import { test } from '@e2e-dev/web'
 import { expect } from 'e2e'
 import { codeFor, pilotEmail } from './support/local'
@@ -15,10 +16,17 @@ test('a treasurer creates a group and a new member joins from the invite link', 
     await screen.getByLabel('Code').fill(await codeFor(email))
     await screen.getByRole('button', 'Sign in').tap()
   }
+  async function addMember(name: string, phone?: string) {
+    await screen.getByLabel('Name').fill(name)
+    if (phone) await screen.getByLabel('Phone (optional)').fill(phone)
+    await screen.getByRole('button', { name: 'Add member' }).tap()
+    await expect(screen.getByText(name)).toBeVisible()
+  }
 
   const treasurer = pilotEmail()
   const member = `e2e-${Date.now()}@example.test`
   const group = `E2E group ${Date.now()}`
+  const renamed = `${group} renamed`
 
   // Treasurer: sign in, create the group, make an invite link.
   await app.open('/')
@@ -26,7 +34,7 @@ test('a treasurer creates a group and a new member joins from the invite link', 
   await enterCode(treasurer)
   await expect(screen.getByRole('heading', 'My groups')).toBeVisible()
 
-  await screen.getByRole('button', 'Create a group').tap()
+  await screen.getByRole('button', { name: 'Create a group' }).tap()
   await screen.getByLabel('Group name').fill(group)
   await screen.getByLabel('Your name (shown to members)').fill('Treasurer T')
   await screen.getByLabel('Contribution (UGX)').fill('50000')
@@ -35,14 +43,73 @@ test('a treasurer creates a group and a new member joins from the invite link', 
   await screen.getByLabel('How to pay').fill('MTN Mobile Money: 0772 000 000')
   await screen.getByRole('button', 'Save').tap()
   await expect(screen.getByText('Saved')).toBeVisible()
+  await screen.getByLabel('Group name').fill(renamed)
+  await screen.getByRole('button', { name: 'Save name' }).tap()
+  await expect(screen.getByText('Name saved')).toBeVisible()
   await screen.getByLabel('New member guide').fill('# Our guide\n\nWelcome to our group.')
   await screen.getByRole('button', { name: 'Save the guide' }).tap()
   await expect(screen.getByText('Guide saved')).toBeVisible()
 
-  await screen.getByRole('button', 'Invite a member').tap()
+  // A member without the app, draw the payout order, then add someone who waits for the next round.
+  await addMember('Member A', '0772000001')
+  await screen.getByRole('button', { name: 'Draw payout order (lottery)' }).tap()
+  await expect(screen.getByText('Payout order')).toBeVisible()
+  await addMember('Leaver L')
+  await expect(screen.getByRole('button', { name: /Leaver L.*Joins next rotation/ })).toBeVisible()
+
+  // Swap the two upcoming turns in the order.
+  const orderBefore = await screen.getByRole('list').textContent()
+  await screen.getByLabel('Swap').selectOption({ label: 'Member A' })
+  await screen.getByLabel('with').selectOption({ label: 'Treasurer T' })
+  await screen.getByRole('button', { name: 'Swap turns' }).tap()
+  await expect.poll(() => screen.getByRole('list').textContent(), { timeout: 10_000 }).not.toBe(orderBefore)
+
+  // Home: a member leaves and is readmitted for the next round (without a refund due).
+  await screen.getByRole('link', { name: 'Home' }).tap()
+  await expect(screen.getByRole('heading', { name: renamed })).toBeVisible()
+  await screen.getByRole('button', { name: 'Actions for Leaver L' }).tap()
+  await screen.getByRole('menu', { name: 'Actions for Leaver L' }).getByRole('menuitem', { name: 'Member leaves', exact: true }).tap()
+  await screen.getByRole('button', { name: 'Yes' }).tap()
+  await expect(screen.getByText('Left', { exact: true })).toBeVisible()
+  await screen.getByRole('button', { name: 'Actions for Leaver L' }).tap()
+  await screen.getByRole('menu', { name: 'Actions for Leaver L' }).getByRole('menuitem', { name: 'Readmit', exact: true }).tap()
+  await screen.getByRole('button', { name: 'Readmit' }).tap()
+  await expect(screen.getByText('Joins next rotation')).toBeVisible()
+
+  // Both active members pay every cycle; after the last payout of the round the group waits.
+  for (const cycle of [1, 2]) {
+    for (const name of ['Treasurer T', 'Member A']) {
+      await screen.getByRole('button', { name: `Actions for ${name}` }).tap()
+      await screen.getByRole('menu', { name: `Actions for ${name}` }).getByRole('menuitem', { name: 'Record payment', exact: true }).tap()
+      await screen.getByRole('button', { name: 'Save' }).tap()
+      await expect(screen.getByRole('button', { name: `Actions for ${name}` })).toBeVisible()
+    }
+    const payout = screen.getByRole('button', { name: 'Record payout of UGX 100,000' })
+    await expect(payout).toBeVisible()
+    if (cycle === 1) {
+      await screen.getByLabel('Paid by').selectOption({ label: 'MTN Mobile Money' })
+      await screen.getByLabel('Transaction ID').fill('MP2601011234')
+    }
+    await payout.tap()
+    if (cycle === 1) await expect(screen.getByText(/MTN Mobile Money · MP2601011234/)).toBeVisible()
+    if (cycle === 2) await expect(screen.getByText('Round 1 is finished', { exact: false })).toBeVisible()
+  }
+
+  // Treasurer starts round 2 (cycle 3) with the same order; Welfare and unit trust share one tab.
+  await screen.getByRole('link', { name: 'Settings' }).tap()
+  await expect(screen.getByRole('heading', { name: 'Settings' })).toBeVisible()
+  await screen.getByRole('button', { name: 'Start with the same order' }).tap()
+  await screen.getByRole('link', { name: 'Home' }).tap()
+  await expect(screen.getByText('Cycle 3 · receives:', { exact: false })).toBeVisible()
+  await screen.getByRole('link', { name: 'Welfare & unit trust' }).tap()
+  await expect(screen.getByRole('heading', { name: 'Welfare fund' })).toBeVisible()
+  await expect(screen.getByRole('heading', { name: 'Unit trust' })).toBeVisible()
+
+  await screen.getByRole('link', { name: 'Settings' }).tap()
+  await screen.getByRole('button', { name: 'Invite a member' }).tap()
   const link = new URL((await browser.locator('code').textContent()) ?? '')
   expect(link.pathname).toMatch(/^\/join\//)
-  await screen.getByRole('button', 'Sign out').tap()
+  await screen.getByRole('button', { name: 'Sign out' }).tap()
 
   // New member: open the link, start signing in, lose the tab (reload), finish, join.
   await app.open(link.pathname + link.search)
@@ -51,8 +118,8 @@ test('a treasurer creates a group and a new member joins from the invite link', 
   await expect(screen.getByText(`We sent a 6-digit code to ${member}`, { exact: false })).toBeVisible()
   await enterCode(member)
 
-  await expect(screen.getByRole('heading', 'Join a savings group')).toBeVisible()
+  await expect(screen.getByRole('heading', { name: 'Join a savings group' })).toBeVisible()
   await screen.getByLabel('Your name (shown to members)').fill('Member M')
-  await screen.getByRole('button', 'Join group').tap()
-  await expect(screen.getByRole('heading', group)).toBeVisible()
+  await screen.getByRole('button', { name: 'Join group' }).tap()
+  await expect(screen.getByRole('heading', { name: renamed })).toBeVisible()
 })

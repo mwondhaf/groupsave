@@ -279,6 +279,17 @@ export const actions = {
     })
   },
 
+  async setGroupName(a, caller) {
+    return writeGroup(checkId(a.groupId), async (tx) => {
+      const { group, members } = await loadGroup(a.groupId)
+      requireRole(members, caller.sub, ['TREASURER'])
+      const name = String(a.name ?? '').trim().slice(0, 80)
+      if (!name) throw new RuleError('VALIDATION', 'name')
+      tx.update('savings_group', { groupId: group.groupId }, { name })
+      return { name }
+    })
+  },
+
   async setPaymentInstructions(a, caller) {
     return writeGroup(checkId(a.groupId), async (tx) => {
       const { group, members } = await loadGroup(a.groupId)

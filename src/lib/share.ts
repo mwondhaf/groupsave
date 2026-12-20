@@ -33,7 +33,27 @@ export function buildCycleSummary(d: SummaryData, lang?: Lang): string {
   return lines.join('\n')
 }
 
-export async function shareToWhatsApp(text: string): Promise<void> {
+/** A reminder for one member who still owes this cycle, with the group's payment instructions. */
+export function buildPaymentReminder(d: { group: string; name: string; amount: string; deadline: string; instructions?: string | null }, lang?: Lang): string {
+  const text = t('share.reminder', { name: d.name, group: d.group, amount: d.amount, deadline: d.deadline }, lang)
+  return d.instructions ? `${text}\n\n${t('pay.howTitle', {}, lang)}:\n${d.instructions}` : text
+}
+
+/** Turn a local phone number into the international digits wa.me expects (Uganda-first: 07… → 2567…). */
+export function whatsappNumber(phone: string): string | null {
+  let digits = phone.replace(/\D/g, '')
+  if (!digits) return null
+  if (digits.startsWith('00')) digits = digits.slice(2)
+  if (digits.startsWith('0')) digits = `256${digits.slice(1)}`
+  return digits
+}
+
+export async function shareToWhatsApp(text: string, phone?: string | null): Promise<void> {
+  const number = phone ? whatsappNumber(phone) : null
+  if (number) {
+    window.open(`https://wa.me/${number}?text=${encodeURIComponent(text)}`, '_blank', 'noopener')
+    return
+  }
   if (navigator.share) {
     try {
       await navigator.share({ text })

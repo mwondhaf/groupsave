@@ -13,12 +13,11 @@ describe('i18n (FR-020, FR-021)', () => {
   it('formats whole UGX with separators', () => {
     expect(formatMoney(50_000)).toBe('UGX 50,000')
   })
-  it('Luganda falls back to English, never a key', () => {
-    expect(t('reg.paidInFull', {}, 'lg')).toBe('Paid in full')
-    expect(t('share.owes', { name: 'Akello', amount: 'UGX 5,000' }, 'lg')).toBe('❌ Akello owes UGX 5,000')
+  it('uses Luganda for reminders and summary messages', () => {
+    expect(t('share.owes', { name: 'Akello', amount: 'UGX 5,000' }, 'lg')).toBe('❌ Akello ayinza okusasula UGX 5,000')
+    expect(t('reg.paidInFull', {}, 'lg')).toBe('Asasudde byonna')
   })
-  it('reports untranslated Luganda keys without failing', () => {
-    console.info(`Luganda: ${missingKeys('lg').length} strings awaiting translation`)
-    expect(Array.isArray(missingKeys('lg'))).toBe(true)
+  it('has every English string translated in Luganda', () => {
+    expect(missingKeys('lg')).toEqual([])
   })
 })

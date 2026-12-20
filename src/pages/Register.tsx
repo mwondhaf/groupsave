@@ -24,7 +24,7 @@ import { cycleLabel, formatDate, formatDay, formatMoney, t } from '../i18n'
 import { cycleStats } from '../lib/stats'
 import { initials } from './Member'
 import { resizeImage } from '../lib/resizeImage'
-import { buildCycleSummary, shareToWhatsApp } from '../lib/share'
+import { buildCycleSummary, buildPaymentReminder, shareToWhatsApp } from '../lib/share'
 
 type Row = Membership & { owed: ReturnType<typeof owes>; total: number; late: boolean; refund: number; invested: number }
 
@@ -46,6 +46,7 @@ function memberRows(reg: Reg): Row[] {
 export default function Register({ groupId, userId }: { groupId: string; userId: string }) {
   const { reg, offlineSince, outbox, error: loadError } = useRegister(groupId)
   const [paying, setPaying] = useState<{ userId: string; refund?: boolean }>() // the payment or refund form that is open
+  const [menuFor, setMenuFor] = useState<string>() // the member whose ⋯ menu is open
   const [leaving, setLeaving] = useState<Row | null>(null)
   const [readmitting, setReadmitting] = useState<Row | null>(null)
   const call = useCall(groupId)
@@ -91,6 +92,19 @@ export default function Register({ groupId, userId }: { groupId: string; userId:
     const k = e.paymentId ?? e.id
     groups.set(k, [...(groups.get(k) ?? []), e])
   }
+
+  const remind = (m: Row) =>
+    cycle &&
+    shareToWhatsApp(
+      buildPaymentReminder({
+        group: group.name,
+        name: m.displayName,
+        amount: formatMoney(m.total),
+        deadline: formatDay(cycle.deadline),
+        instructions: group.paymentInstructions,
+      }),
+      m.phone,
+    )
 
   const share = () =>
     cycle &&
@@ -214,19 +228,20 @@ export default function Register({ groupId, userId }: { groupId: string; userId:
                     )}
                   </span>
                   {actions && (
-                    <DropdownMenu>
+                    <DropdownMenu open={menuFor === m.userId} onOpenChange={(open) => setMenuFor(open ? m.userId : undefined)}>
                       <DropdownMenuTrigger render={<Button variant="ghost" size="icon-lg" className="-mr-2 size-10" aria-label={t('reg.actionsFor', { name: m.displayName })} />}>
                         <EllipsisIcon />
                       </DropdownMenuTrigger>
                       <DropdownMenuContent align="end" className="w-auto min-w-44">
-                        {cycle && m.total > 0 && <DropdownMenuItem onClick={() => setPaying({ userId: m.userId })}>{t('reg.recordPayment')}</DropdownMenuItem>}
+                        {cycle && m.total > 0 && <DropdownMenuItem onClick={() => { setMenuFor(undefined); setPaying({ userId: m.userId }) }}>{t('reg.recordPayment')}</DropdownMenuItem>}
+                        {cycle && m.total > 0 && <DropdownMenuItem onClick={() => { setMenuFor(undefined); void remind(m) }}>{t('reg.remind')}</DropdownMenuItem>}
                         {cycle && m.total > 0 && m.userId === cycle.recipientUserId && (
-                          <DropdownMenuItem onClick={() => void queue('recordPayment', { userId: m.userId, amount: m.total, paymentMethod: OFFSET })}>{t('reg.fromPayout')}</DropdownMenuItem>
+                          <DropdownMenuItem onClick={() => { setMenuFor(undefined); void queue('recordPayment', { userId: m.userId, amount: m.total, paymentMethod: OFFSET }) }}>{t('reg.fromPayout')}</DropdownMenuItem>
                         )}
-                        {m.refund > 0 && <DropdownMenuItem onClick={() => setPaying({ userId: m.userId, refund: true })}>{t('reg.recordRefund')}</DropdownMenuItem>}
-                        {canReadmit && <DropdownMenuItem onClick={() => setReadmitting(m)}>{t('reg.readmit')}</DropdownMenuItem>}
+                        {m.refund > 0 && <DropdownMenuItem onClick={() => { setMenuFor(undefined); setPaying({ userId: m.userId, refund: true }) }}>{t('reg.recordRefund')}</DropdownMenuItem>}
+                        {canReadmit && <DropdownMenuItem onClick={() => { setMenuFor(undefined); setReadmitting(m) }}>{t('reg.readmit')}</DropdownMenuItem>}
                         {canLeave && (
-                          <DropdownMenuItem variant="destructive" onClick={() => setLeaving(m)}>{t('reg.exit')}</DropdownMenuItem>
+                          <DropdownMenuItem variant="destructive" onClick={() => { setMenuFor(undefined); setLeaving(m) }}>{t('reg.exit')}</DropdownMenuItem>
                         )}
                       </DropdownMenuContent>
                     </DropdownMenu>

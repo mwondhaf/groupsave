@@ -8,7 +8,6 @@ import { useState, type FormEvent } from 'react'
 import { queueWrite, useRegister, type Proposal } from '../api'
 import { live, METHODS, proposalUsed, txnRequired, welfare } from '../server/rules'
 import { formatDate, formatMoney, t } from '../i18n'
-import GroupNav from './GroupNav'
 import { describe, payloadOf } from './Votes'
 
 const WELFARE_TYPES = ['LEVY', 'FINE_PAYMENT', 'COVER_REPAYMENT', 'WELFARE_OUT', 'WELFARE_COVER']
@@ -49,9 +48,8 @@ export default function Welfare({ groupId, userId }: { groupId: string; userId: 
   }
 
   return (
-    <main className="flex flex-col gap-4">
-      <GroupNav groupId={groupId} />
-      <h1 className="font-serif text-3xl tracking-tight">{t('welfare.title')}</h1>
+    <section className="flex flex-col gap-4">
+      <h2 className="font-serif text-2xl">{t('welfare.title')}</h2>
       <Card><CardContent className="flex flex-col gap-1"><span className="text-xs tracking-wide text-muted-foreground uppercase">{t('welfare.balance')}</span><strong className="font-serif text-3xl">{formatMoney(welfare(entries))}</strong></CardContent></Card>
 
       {approved.length > 0 && (
@@ -98,7 +96,7 @@ export default function Welfare({ groupId, userId }: { groupId: string; userId: 
           )
         })}
       </div>
-    </main>
+    </section>
   )
 }
 

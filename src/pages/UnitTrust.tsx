@@ -10,7 +10,6 @@ import { errorText, queueWrite, receiptUrl, useCall, useRegister } from '../api'
 import { approvalsCount, live, METHODS, txnRequired, utBookValue, utLockReason, utValue, welfare } from '../server/rules'
 import { formatDate, formatMoney, t } from '../i18n'
 import { resizeImage } from '../lib/resizeImage'
-import GroupNav from './GroupNav'
 
 type Form = 'deposit' | 'valuation' | 'request' | `execute:${string}`
 
@@ -43,9 +42,8 @@ export default function UnitTrust({ groupId, userId }: { groupId: string; userId
   }
 
   return (
-    <main className="flex flex-col gap-4">
-      <GroupNav groupId={groupId} />
-      <h1 className="font-serif text-3xl tracking-tight">{t('ut.title')}</h1>
+    <section className="flex flex-col gap-4">
+      <h2 className="font-serif text-2xl">{t('ut.title')}</h2>
       <Alert><AlertDescription>{t('ut.notice')}</AlertDescription></Alert>
       {group.reviewDue && <Alert variant="destructive"><AlertDescription>{t('ut.reviewDue')}</AlertDescription></Alert>}
       {action.error && <Alert variant="destructive"><AlertDescription>{errorText(action.error)}</AlertDescription></Alert>}
@@ -136,7 +134,7 @@ export default function UnitTrust({ groupId, userId }: { groupId: string; userId
           </div>
         </>
       )}
-    </main>
+    </section>
   )
 }
 

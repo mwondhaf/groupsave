@@ -332,5 +332,12 @@
   "settings.swapB": "with",
   "settings.swap": "Swap turns",
   "settings.saveGuide": "Save the guide",
-  "settings.guideSaved": "Guide saved"
+  "settings.guideSaved": "Guide saved",
+  "nav.funds": "Welfare & unit trust",
+  "reg.remind": "Send payment reminder",
+  "share.reminder": "Hello {name}, a reminder from {group}: please pay {amount} by {deadline}.",
+  "settings.nameTitle": "Group name",
+  "settings.nameHint": "The name members see on the Home page and in reminders.",
+  "settings.saveName": "Save name",
+  "settings.nameSaved": "Name saved"
 }

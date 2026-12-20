@@ -4,7 +4,9 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { Empty, EmptyDescription, EmptyHeader } from '@/components/ui/empty'
+import { Field, FieldDescription, FieldGroup, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
+import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { Textarea } from '@/components/ui/textarea'
 import { useState, type FormEvent } from 'react'
 import { errorText, useCall, useRegister, type Membership, type Proposal, type Register } from '../api'
@@ -146,58 +148,101 @@ function NewProposal({ reg, onSubmit, busy }: { reg: Register; onSubmit: (kind: 
   }
 
   const member = (optional = false) => (
-    <label>
-      {t('field.member')}
-      <select name="userId" required={!optional} defaultValue="">
-        {optional && <option value="">—</option>}
-        {people.map((m: Membership) => <option key={m.userId} value={m.userId}>{m.displayName}</option>)}
-      </select>
-    </label>
+    <Field>
+      <FieldLabel htmlFor="proposal-member">{t('field.member')}</FieldLabel>
+      <NativeSelect id="proposal-member" name="userId" required={!optional} defaultValue="" className="w-full">
+        {optional && <NativeSelectOption value="">—</NativeSelectOption>}
+        {people.map((m: Membership) => <NativeSelectOption key={m.userId} value={m.userId}>{m.displayName}</NativeSelectOption>)}
+      </NativeSelect>
+    </Field>
   )
 
   return (
-    <form className="flex flex-col gap-3" onSubmit={submit}>
-      <h2>{t('votes.new')}</h2>
-      <label>
-        {t('votes.kind')}
-        <select value={kind} onChange={(e) => setKind(e.target.value as ProposalKind)}>
-          {PROPOSAL_KINDS.filter((k) => k !== 'SHORT_PAYOUT').map((k) => <option key={k} value={k} disabled={k === 'INVESTED_PERCENT' && !yearOld}>{t(`kind.${k}`)}</option>)}
-        </select>
-      </label>
-      {kind === 'INVESTED_PERCENT' && !yearOld && <p className="hint">{t('kind.investedLocked')}</p>}
-      {(kind === 'WELFARE_OUT' || kind === 'WELFARE_COVER') && (
-        <label>{t('field.amount')}<Input name="amount" type="number" min={1} step={1} required inputMode="numeric" /></label>
-      )}
-      {kind === 'WELFARE_OUT' && (<>{member(true)}<label>{t('field.reason')}<Input name="reason" required maxLength={200} /></label></>)}
-      {kind === 'WELFARE_COVER' && member()}
-      {kind === 'ROLE_CHANGE' && (
-        <>
-          {member()}
-          <label>
-            {t('field.role')}
-            <select name="role">{['MEMBER', 'TREASURER', 'SIGNATORY'].map((r) => <option key={r} value={r}>{t(`role.${r}`)}</option>)}</select>
-          </label>
-        </>
-      )}
-      {kind === 'INVESTED_PERCENT' && (
-        <label>{t('field.investedPercent')}<Input name="investedPercent" type="number" min={0} max={100} step={1} required defaultValue="20" /></label>
-      )}
-      {kind === 'RULE_CHANGE' && (
-        <>
-          <p className="hint">{t('field.ruleHint')}</p>
-          <label>{t('form.contribution')}<Input name="contributionAmount" type="number" min={1} step={1} placeholder={String(reg.constitution.contributionAmount)} /></label>
-          <label>
-            {t('form.frequency')}
-            <select name="frequency" defaultValue=""><option value="">—</option>{['WEEKLY', 'FORTNIGHTLY', 'MONTHLY'].map((f) => <option key={f} value={f}>{t(`freq.${f}`)}</option>)}</select>
-          </label>
-          <label>{t('form.deadlineDays')}<Input name="deadlineDayOffset" type="number" min={0} max={30} placeholder={String(reg.constitution.deadlineDayOffset)} /></label>
-          <label>{t('form.lateFine')}<Input name="lateFine" type="number" min={0} step={1} placeholder={String(reg.constitution.lateFine)} /></label>
-          <label>{t('form.levy')}<Input name="welfareLevy" type="number" min={0} step={1} placeholder={String(reg.constitution.welfareLevy)} /></label>
-          <label>{t('form.signatories')}<Input name="signatoriesRequired" type="number" min={2} max={3} placeholder={String(reg.constitution.signatoriesRequired)} /></label>
-          <label>{t('form.exitRules')}<Textarea name="exitRules" rows={2} placeholder={reg.constitution.exitRules ?? ''} /></label>
-        </>
-      )}
-      <Button type="submit" disabled={busy || !navigator.onLine}>{t('votes.submit')}</Button>
-    </form>
+    <Card>
+      <CardContent>
+        <form onSubmit={submit}>
+          <FieldGroup>
+            <h2 className="font-serif text-2xl">{t('votes.new')}</h2>
+            <Field>
+              <FieldLabel htmlFor="proposal-kind">{t('votes.kind')}</FieldLabel>
+              <NativeSelect id="proposal-kind" value={kind} onChange={(e) => setKind(e.target.value as ProposalKind)} className="w-full">
+                {PROPOSAL_KINDS.filter((k) => k !== 'SHORT_PAYOUT').map((k) => <NativeSelectOption key={k} value={k} disabled={k === 'INVESTED_PERCENT' && !yearOld}>{t(`kind.${k}`)}</NativeSelectOption>)}
+              </NativeSelect>
+            </Field>
+            {kind === 'INVESTED_PERCENT' && !yearOld && <FieldDescription>{t('kind.investedLocked')}</FieldDescription>}
+            {(kind === 'WELFARE_OUT' || kind === 'WELFARE_COVER') && (
+              <Field>
+                <FieldLabel htmlFor="proposal-amount">{t('field.amount')}</FieldLabel>
+                <Input id="proposal-amount" name="amount" type="number" min={1} step={1} required inputMode="numeric" />
+              </Field>
+            )}
+            {kind === 'WELFARE_OUT' && (
+              <>
+                {member(true)}
+                <Field>
+                  <FieldLabel htmlFor="proposal-reason">{t('field.reason')}</FieldLabel>
+                  <Input id="proposal-reason" name="reason" required maxLength={200} />
+                </Field>
+              </>
+            )}
+            {kind === 'WELFARE_COVER' && member()}
+            {kind === 'ROLE_CHANGE' && (
+              <>
+                {member()}
+                <Field>
+                  <FieldLabel htmlFor="proposal-role">{t('field.role')}</FieldLabel>
+                  <NativeSelect id="proposal-role" name="role" className="w-full">
+                    {['MEMBER', 'TREASURER', 'SIGNATORY'].map((r) => <NativeSelectOption key={r} value={r}>{t(`role.${r}`)}</NativeSelectOption>)}
+                  </NativeSelect>
+                </Field>
+              </>
+            )}
+            {kind === 'INVESTED_PERCENT' && (
+              <Field>
+                <FieldLabel htmlFor="proposal-invested">{t('field.investedPercent')}</FieldLabel>
+                <Input id="proposal-invested" name="investedPercent" type="number" min={0} max={100} step={1} required defaultValue="20" />
+              </Field>
+            )}
+            {kind === 'RULE_CHANGE' && (
+              <>
+                <FieldDescription>{t('field.ruleHint')}</FieldDescription>
+                <Field>
+                  <FieldLabel htmlFor="proposal-contribution">{t('form.contribution')}</FieldLabel>
+                  <Input id="proposal-contribution" name="contributionAmount" type="number" min={1} step={1} placeholder={String(reg.constitution.contributionAmount)} />
+                </Field>
+                <Field>
+                  <FieldLabel htmlFor="proposal-frequency">{t('form.frequency')}</FieldLabel>
+                  <NativeSelect id="proposal-frequency" name="frequency" defaultValue="" className="w-full">
+                    <NativeSelectOption value="">—</NativeSelectOption>
+                    {['WEEKLY', 'FORTNIGHTLY', 'MONTHLY'].map((f) => <NativeSelectOption key={f} value={f}>{t(`freq.${f}`)}</NativeSelectOption>)}
+                  </NativeSelect>
+                </Field>
+                <Field>
+                  <FieldLabel htmlFor="proposal-deadline">{t('form.deadlineDays')}</FieldLabel>
+                  <Input id="proposal-deadline" name="deadlineDayOffset" type="number" min={0} max={30} placeholder={String(reg.constitution.deadlineDayOffset)} />
+                </Field>
+                <Field>
+                  <FieldLabel htmlFor="proposal-fine">{t('form.lateFine')}</FieldLabel>
+                  <Input id="proposal-fine" name="lateFine" type="number" min={0} step={1} placeholder={String(reg.constitution.lateFine)} />
+                </Field>
+                <Field>
+                  <FieldLabel htmlFor="proposal-levy">{t('form.levy')}</FieldLabel>
+                  <Input id="proposal-levy" name="welfareLevy" type="number" min={0} step={1} placeholder={String(reg.constitution.welfareLevy)} />
+                </Field>
+                <Field>
+                  <FieldLabel htmlFor="proposal-signatories">{t('form.signatories')}</FieldLabel>
+                  <Input id="proposal-signatories" name="signatoriesRequired" type="number" min={2} max={3} placeholder={String(reg.constitution.signatoriesRequired)} />
+                </Field>
+                <Field>
+                  <FieldLabel htmlFor="proposal-exit">{t('form.exitRules')}</FieldLabel>
+                  <Textarea id="proposal-exit" name="exitRules" rows={2} placeholder={reg.constitution.exitRules ?? ''} />
+                </Field>
+              </>
+            )}
+            <Button type="submit" size="lg" className="min-h-11" disabled={busy || !navigator.onLine}>{t('votes.submit')}</Button>
+          </FieldGroup>
+        </form>
+      </CardContent>
+    </Card>
   )
 }

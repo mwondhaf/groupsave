@@ -18,9 +18,8 @@ export default function GroupNav({ groupId }: { groupId: string }) {
   const tabs = [
     ['/g/$groupId', 'nav.register'],
     ['/g/$groupId/history', 'nav.history'],
-    ['/g/$groupId/welfare', 'nav.welfare'],
+    ['/g/$groupId/welfare', 'nav.funds'],
     ['/g/$groupId/votes', 'nav.votes'],
-    ['/g/$groupId/unit-trust', 'nav.unitTrust'],
     ['/g/$groupId/rules', 'nav.rules'],
   ] as const
   return (

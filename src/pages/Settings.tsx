@@ -24,6 +24,7 @@ export default function Settings({ groupId, userId }: { groupId: string; userId:
   const [link, setLink] = useState<string>()
   const [copied, setCopied] = useState(false)
   const [saved, setSaved] = useState(false)
+  const [nameSaved, setNameSaved] = useState(false)
   const [guideSaved, setGuideSaved] = useState(false)
   const [guideText, setGuideText] = useState<string>()
   const [editing, setEditing] = useState<string>() // member whose name/phone form is open
@@ -42,6 +43,12 @@ export default function Settings({ groupId, userId }: { groupId: string; userId:
   const betweenRounds = started && !group.currentCycle
   const guideUrl = `${location.origin}/guide/${groupId}`
   const guideValue = guideText ?? group.guide ?? STANDARD_GUIDE
+
+  function saveName(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault()
+    const name = String(new FormData(e.currentTarget).get('name') ?? '').trim()
+    action.mutate({ name: 'setGroupName', args: { groupId, name } }, { onSuccess: () => setNameSaved(true) })
+  }
 
   function saveInstructions(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
@@ -78,6 +85,27 @@ export default function Settings({ groupId, userId }: { groupId: string; userId:
       <GroupNav groupId={groupId} />
       <h1 className="font-serif text-3xl tracking-tight text-balance">{t('settings.title')}</h1>
       {action.error && <Alert variant="destructive"><AlertDescription>{errorText(action.error)}</AlertDescription></Alert>}
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="font-serif text-xl font-normal">{t('settings.nameTitle')}</CardTitle>
+          <CardDescription>{t('settings.nameHint')}</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <form onSubmit={saveName}>
+            <FieldGroup>
+              <Field>
+                <FieldLabel htmlFor="group-name">{t('form.groupName')}</FieldLabel>
+                <Input id="group-name" name="name" required maxLength={80} defaultValue={group.name} onChange={() => setNameSaved(false)} />
+              </Field>
+              <div className="flex items-center gap-3">
+                <Button type="submit" disabled={action.isPending}>{t('settings.saveName')}</Button>
+                {nameSaved && <span className="text-sm text-muted-foreground" role="status">{t('settings.nameSaved')}</span>}
+              </div>
+            </FieldGroup>
+          </form>
+        </CardContent>
+      </Card>
 
       <Card>
         <CardHeader>
@@ -319,7 +347,7 @@ function PayoutOrder({ reg, busy, onSwap }: { groupId: string; reg: Register; bu
             {[[a, setA, 'settings.swapA'], [b, setB, 'settings.swapB']].map(([v, set, label]) => (
               <Field key={label as string} className="min-w-36 flex-1">
                 <FieldLabel>{t(label as string)}</FieldLabel>
-                <NativeSelect size="sm" className="w-full" value={v as string} onChange={(e) => (set as (x: string) => void)(e.target.value)}>
+                <NativeSelect size="sm" className="w-full" aria-label={t(label as string)} value={v as string} onChange={(e) => (set as (x: string) => void)(e.target.value)}>
                   <NativeSelectOption value="">—</NativeSelectOption>
                   {upcoming.map((u) => <NativeSelectOption key={u} value={u}>{name(u)}</NativeSelectOption>)}
                 </NativeSelect>
