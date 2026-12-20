@@ -38,7 +38,7 @@ A small extra amount each cycle goes into the welfare fund, separate from the po
 
 ## Savings and loans
 
-Members can keep savings in the group's savings pool and withdraw what is not pledged. The pool can lend to a member who has their own float (at least 10% of the loan) and seconders whose savings cover the rest. The borrower pays simple interest, shared among savers by how much each has saved. They may pay interest only and the principal at the end. If a loan defaults, the unpaid principal is taken from the borrower's float first, then from the seconders' savings.
+Members can keep savings in the group's savings pool and withdraw what is not pledged. A member can also move their own savings to their contribution. The pool can lend to a member who has their own float (at least 10% of the loan) and seconders whose savings cover the rest. The borrower pays simple interest, shared among savers by how much each has saved. They may pay interest only and the principal at the end. If a loan defaults, the unpaid principal is taken from the borrower's float first, then from the seconders' savings.
 
 ## Unit trusts
 

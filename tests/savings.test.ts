@@ -1,7 +1,7 @@
 // Savings and loan actions on SQLite with the real migrations: deposits, seconders, interest shares and default.
 import { beforeEach, describe, expect, it } from 'vitest'
 import { actions } from '../src/server/actions.server'
-import { allocateInterest, loanTotals, savingsBalance, savingsPool } from '../src/server/rules'
+import { allocateInterest, loanTotals, paidThisCycle, pot, savingsBalance, savingsPool } from '../src/server/rules'
 import { sqlite } from './d1-stub'
 
 const G = 'group-savings-1'
@@ -13,7 +13,7 @@ const now = () => new Date().toISOString()
 
 beforeEach(() => {
   sqlite.exec(`DELETE FROM loan_seconder; DELETE FROM savings_loan; DELETE FROM ledger_entry; DELETE FROM group_write;
-    DELETE FROM membership; DELETE FROM constitution_version; DELETE FROM savings_group; DELETE FROM txn_ref; DELETE FROM "user"`)
+    DELETE FROM cycle; DELETE FROM membership; DELETE FROM constitution_version; DELETE FROM savings_group; DELETE FROM txn_ref; DELETE FROM "user"`)
   for (const u of [A, B, C]) {
     sqlite.prepare('INSERT INTO "user" (id, name, email, emailVerified, createdAt, updatedAt) VALUES (?, ?, ?, 0, ?, ?)').run(u.sub, u.email, u.email, now(), now())
   }
@@ -104,6 +104,21 @@ describe('savings and loan actions', () => {
     await deposit(A.sub, 100_000)
     await deposit(B.sub, 10_000)
     await expect(loanRequest()).rejects.toMatchObject({ code: 'VALIDATION' })
+  })
+
+  it('moves the owner\'s own savings to their contribution, but nobody else\'s', async () => {
+    await deposit(A.sub, 100_000)
+    sqlite.prepare('UPDATE savings_group SET current_cycle = 1 WHERE group_id = ?').run(G)
+    sqlite.prepare(`INSERT INTO cycle (group_id, number, rotation, starts_at, deadline, recipient_user_id, status)
+      VALUES (?, 1, 1, ?, ?, ?, 'OPEN')`).run(G, now(), new Date(Date.now() + 86_400_000).toISOString(), B.sub)
+    await actions.useSavingsForContribution({ groupId: G, amount: 30_000, recordedAt: now() }, A)
+    const reg = await actions.getRegister({ groupId: G }, A)
+    expect(savingsBalance(reg.entries, A.sub)).toBe(70_000)
+    expect(paidThisCycle(reg.entries, A.sub, 1)).toBe(30_000)
+    expect(pot(reg.entries, 1)).toBe(30_000)
+    expect(reg.entries.some((e) => e.type === 'SAVINGS_TO_CONTRIBUTION' && e.amount === 30_000)).toBe(true)
+    await expect(actions.useSavingsForContribution({ groupId: G, userId: B.sub, amount: 10_000, recordedAt: now() }, A))
+      .rejects.toMatchObject({ code: 'FORBIDDEN' })
   })
 
   it('edits setup rules and currency before the start, and locks them once started or used', async () => {

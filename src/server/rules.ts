@@ -5,7 +5,7 @@
 export type EntryType =
   | 'CONTRIBUTION' | 'LEVY' | 'FINE' | 'FINE_PAYMENT' | 'WELFARE_COVER' | 'COVER_REPAYMENT'
   | 'PAYOUT' | 'REFUND' | 'WELFARE_OUT' | 'UT_DEPOSIT' | 'UT_WITHDRAWAL' | 'UT_VALUATION'
-  | 'SAVINGS_DEPOSIT' | 'SAVINGS_WITHDRAWAL' | 'SAVINGS_INTEREST' | 'SAVINGS_SEIZED'
+  | 'SAVINGS_DEPOSIT' | 'SAVINGS_WITHDRAWAL' | 'SAVINGS_INTEREST' | 'SAVINGS_SEIZED' | 'SAVINGS_TO_CONTRIBUTION'
   | 'LOAN_DISBURSED' | 'LOAN_PRINCIPAL' | 'LOAN_INTEREST'
   | 'REVERSAL'
 export type Method = 'CASH' | 'MTN_MOMO' | 'AIRTEL_MONEY' | 'BANK'
@@ -482,7 +482,7 @@ export interface SeconderLike {
 export function savingsBalance(entries: Entry[], userId: string): number {
   const mine = live(entries).filter((e) => e.userId === userId)
   const credit = sum(mine, (e) => e.type === 'SAVINGS_DEPOSIT' || e.type === 'SAVINGS_INTEREST')
-  const debit = sum(mine, (e) => e.type === 'SAVINGS_WITHDRAWAL' || e.type === 'SAVINGS_SEIZED')
+  const debit = sum(mine, (e) => e.type === 'SAVINGS_WITHDRAWAL' || e.type === 'SAVINGS_SEIZED' || e.type === 'SAVINGS_TO_CONTRIBUTION')
   return credit - debit
 }
 
@@ -490,7 +490,7 @@ export function savingsBalance(entries: Entry[], userId: string): number {
 export function savingsPool(entries: Entry[]): number {
   const l = live(entries)
   const inCash = sum(l, (e) => e.type === 'SAVINGS_DEPOSIT' || e.type === 'LOAN_INTEREST')
-  const outCash = sum(l, (e) => e.type === 'SAVINGS_WITHDRAWAL' || e.type === 'LOAN_DISBURSED')
+  const outCash = sum(l, (e) => e.type === 'SAVINGS_WITHDRAWAL' || e.type === 'SAVINGS_TO_CONTRIBUTION' || e.type === 'LOAN_DISBURSED')
   return inCash + sum(l, (e) => e.type === 'LOAN_PRINCIPAL') - outCash
 }
 

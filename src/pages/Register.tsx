@@ -23,7 +23,7 @@ import { confirm, dismiss, type Op, type OutboxItem } from '../offline/outbox'
 import GroupNav from './GroupNav'
 import { payloadOf } from './Votes'
 import {
-  cyclesWithoutPayoutTo, investedThisCycle, isReversed, METHODS, OFFSET, offsetThisCycle, owes, owesTotal, payoutAllowed, pot, proposalUsed, refundDue, savingsBalance, savingsPool, txnRequired, welfare,
+  cyclesWithoutPayoutTo, freeSavings, investedThisCycle, isReversed, METHODS, OFFSET, offsetThisCycle, owes, owesTotal, payoutAllowed, pot, proposalUsed, refundDue, savingsBalance, savingsPool, txnRequired, welfare,
 } from '../server/rules'
 import { cycleLabel, formatDate, formatDay, formatMoney, t } from '../i18n'
 import { cycleStats } from '../lib/stats'
@@ -74,6 +74,7 @@ export default function Register({ groupId, userId }: { groupId: string; userId:
   const canPayOut = !!cycle && payoutAllowed(members, entries, cycle.number, c.contributionAmount)
   const savingsPoolNow = savingsPool(entries)
   const mySavings = savingsBalance(entries, userId)
+  const myFreeSavings = freeSavings(entries, reg.loans ?? [], reg.loanSeconders ?? [], userId)
 
   async function queue(op: Op, args: Record<string, unknown>, photo?: Blob) {
     setError(undefined)
@@ -195,7 +196,18 @@ export default function Register({ groupId, userId }: { groupId: string; userId:
               )}
             </CardContent>
           </Card>
-          {meRow && <Standing groupId={groupId} row={meRow} />}
+          {meRow && (
+            <Standing
+              groupId={groupId}
+              row={meRow}
+              savingsFree={myFreeSavings}
+              busy={call.isPending}
+              onUseSavings={(amount) => call.mutate(
+                { name: 'useSavingsForContribution', args: { groupId, userId, amount } },
+                { onSuccess: () => toast.success(t('toast.savingsUsed')) },
+              )}
+            />
+          )}
           <HowToPay groupId={groupId} text={group.paymentInstructions} open={!!meRow && meRow.total > 0} treasurer={treasurer} />
           <Link to="/guide/$groupId" params={{ groupId }} className="inline-flex items-center gap-2 self-start text-xs tracking-wide text-primary uppercase">
             <BookOpenIcon className="size-4" />{t('guide.title')}<ChevronRightIcon className="size-3.5" />
@@ -499,13 +511,17 @@ function OutboxRow({ item, name }: { item: OutboxItem; name: (id?: string | null
   return <Alert><AlertDescription>{label} — {t('reg.unsynced')}</AlertDescription></Alert>
 }
 
-/** The signed-in member's own line, first thing on the register. */
-function Standing({ groupId, row }: { groupId: string; row: Row }) {
+/** The signed-in member's own line, first thing on the register; they can move their own savings to their contribution. */
+function Standing({ groupId, row, savingsFree, busy, onUseSavings }: {
+  groupId: string; row: Row; savingsFree: number; busy: boolean; onUseSavings: (amount: number) => void
+}) {
   const paid = row.total === 0
+  const canUse = row.owed.contribution > 0 && savingsFree > 0
+  const amount = Math.min(row.owed.contribution, savingsFree)
   return (
-    <Link to="/g/$groupId/m/$userId" params={{ groupId, userId: row.userId }} className="group/me rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-ring">
-      <Card size="sm" className="transition-colors group-hover/me:bg-accent">
-        <CardContent className="flex items-center justify-between gap-3">
+    <Card size="sm">
+      <CardContent className="flex flex-col gap-3">
+        <Link to="/g/$groupId/m/$userId" params={{ groupId, userId: row.userId }} className="group/me flex items-center justify-between gap-3 rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-ring">
           <span className="flex min-w-0 flex-col">
             <span className="text-xs tracking-wide text-muted-foreground uppercase">{t('me.standing')}</span>
             <span className={paid ? 'font-serif text-xl' : 'font-serif text-xl text-destructive'}>
@@ -513,9 +529,14 @@ function Standing({ groupId, row }: { groupId: string; row: Row }) {
             </span>
           </span>
           <span className="inline-flex shrink-0 items-center gap-1 text-xs tracking-wide text-primary uppercase">{t('me.view')}<ChevronRightIcon className="size-3.5" /></span>
-        </CardContent>
-      </Card>
-    </Link>
+        </Link>
+        {canUse && (
+          <Button variant="secondary" size="sm" className="self-start" disabled={busy || !navigator.onLine} onClick={() => onUseSavings(amount)}>
+            {t('reg.useSavings', { amount: formatMoney(amount) })}
+          </Button>
+        )}
+      </CardContent>
+    </Card>
   )
 }
 

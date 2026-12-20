@@ -33,7 +33,7 @@ const KIND_TYPES: Record<Exclude<LedgerKind, 'all'>, string[]> = {
   payouts: ['PAYOUT', 'REFUND'],
   welfare: ['WELFARE_COVER', 'COVER_REPAYMENT', 'WELFARE_OUT'],
   unitTrust: ['UT_DEPOSIT', 'UT_WITHDRAWAL', 'UT_VALUATION'],
-  savings: ['SAVINGS_DEPOSIT', 'SAVINGS_WITHDRAWAL', 'SAVINGS_INTEREST', 'SAVINGS_SEIZED', 'LOAN_DISBURSED', 'LOAN_PRINCIPAL', 'LOAN_INTEREST'],
+  savings: ['SAVINGS_DEPOSIT', 'SAVINGS_WITHDRAWAL', 'SAVINGS_INTEREST', 'SAVINGS_SEIZED', 'SAVINGS_TO_CONTRIBUTION', 'LOAN_DISBURSED', 'LOAN_PRINCIPAL', 'LOAN_INTEREST'],
   reversals: ['REVERSAL'],
 }
 
@@ -44,7 +44,7 @@ export type ActivityKind = 'all' | 'savings' | 'loans' | 'interest'
 export const ACTIVITY_KINDS: ActivityKind[] = ['all', 'savings', 'loans', 'interest']
 
 const ACTIVITY_TYPES: Record<Exclude<ActivityKind, 'all'>, string[]> = {
-  savings: ['SAVINGS_DEPOSIT', 'SAVINGS_WITHDRAWAL', 'SAVINGS_SEIZED'],
+  savings: ['SAVINGS_DEPOSIT', 'SAVINGS_WITHDRAWAL', 'SAVINGS_SEIZED', 'SAVINGS_TO_CONTRIBUTION'],
   loans: ['LOAN_DISBURSED', 'LOAN_PRINCIPAL', 'LOAN_INTEREST'],
   interest: ['SAVINGS_INTEREST'],
 }

@@ -143,6 +143,11 @@ test('a treasurer creates a group and a new member joins from the invite link', 
   await screen.getByRole('button', { name: 'Savings & loan activity' }).tap()
   await expect(screen.getByRole('button', { name: 'All time' })).toBeVisible()
 
+  // The owner can move their own savings to their contribution.
+  await screen.getByRole('link', { name: 'Home' }).tap()
+  await screen.getByRole('button', { name: 'Use UGX 50,000 from savings' }).tap()
+  await expect(screen.getByText('Paid in full')).toBeVisible()
+
   await screen.getByRole('link', { name: 'Settings' }).tap()
   await screen.getByRole('button', { name: 'Invite a member' }).tap()
   const link = new URL((await browser.locator('code').textContent()) ?? '')

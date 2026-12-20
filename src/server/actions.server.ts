@@ -477,6 +477,59 @@ export const actions = {
     })
   },
 
+  /** Move a member's own free savings to their contribution for the open cycle (owner only; treasurer for no-app). */
+  async useSavingsForContribution(a, caller) {
+    const id = a.id ? checkId(a.id) : crypto.randomUUID()
+    return writeGroup(checkId(a.groupId), async (tx) => {
+      const { group, constitution, members } = await loadGroup(a.groupId)
+      const userId = a.userId ? String(a.userId) : caller.sub
+      const member = members.find((m) => m.userId === userId)
+      if (!member) throw new RuleError('NOT_FOUND')
+      if (userId !== caller.sub) {
+        requireRole(members, caller.sub, ['TREASURER'])
+        if (member.email) throw new RuleError('FORBIDDEN') // only the owner, or a treasurer for a member without the app
+      }
+      const entries = await loadEntries(group.groupId)
+      const already = entries.filter((e) => e.id === id || e.paymentId === id)
+      if (already.length) return { parts: already }
+      if (!group.currentCycle) throw new RuleError('LOCKED', 'no round is running')
+      const cycle = await one<Cycle>('SELECT * FROM cycle WHERE group_id = ? AND number = ?', group.groupId, group.currentCycle)
+      if (!cycle) throw new RuleError('NOT_FOUND', 'cycle')
+      const recordedAt = String(a.recordedAt ?? now().toISOString())
+      checkRecordedAt(recordedAt, now(), group.startedAt)
+      const due = member.status === 'ACTIVE' || member.status === 'EXITING'
+      if (!due) throw new RuleError('LOCKED', 'no contribution due')
+      const cyclesDue = cycle.number - (member.joinedCycle ?? 1) + 1
+      const owed = owes(entries, member.userId, cycle.number, constitution, cyclesDue, due)
+      if (owed.contribution <= 0) throw new RuleError('VALIDATION', 'nothing owed for contribution')
+      const amount = a.amount != null ? int(a.amount, 'amount', 1) : owed.contribution
+      if (amount > owed.contribution) throw new RuleError('OVERPAYMENT', `contribution due is ${group.currency} ${owed.contribution}`)
+      const [loans, seconders] = await Promise.all([
+        all<Loan>('SELECT * FROM savings_loan WHERE group_id = ?', group.groupId),
+        all<LoanSeconder>('SELECT * FROM loan_seconder WHERE group_id = ?', group.groupId),
+      ])
+      const free = freeSavings(entries, loans, seconders, member.userId)
+      if (amount > free) throw new RuleError('OVERPAYMENT', `free savings is ${group.currency} ${free}`)
+      const syncedAt = now().toISOString()
+      const created: LedgerRow[] = []
+      created.push(tx.insert('ledger_entry', {
+        id, groupId: group.groupId, type: 'SAVINGS_TO_CONTRIBUTION', amount, userId: member.userId, cycleNumber: cycle.number,
+        reason: 'savings to contribution', recordedBy: caller.sub, recordedAt, syncedAt,
+      }) as LedgerRow)
+      const parts = allocatePayment(
+        amount, { ...owed, levy: 0, fines: 0, cover: 0 }, constitution.investedPercent,
+        ownPaidThisCycle(entries, member.userId, cycle.number), investedThisCycle(entries, member.userId, cycle.number),
+      )
+      for (const [i, p] of parts.entries()) {
+        created.push(tx.insert('ledger_entry', {
+          id: `${id}#${i + 1}`, groupId: group.groupId, type: p.type, amount: p.amount, source: p.source ?? null,
+          userId: member.userId, cycleNumber: cycle.number, paymentId: id, recordedBy: caller.sub, recordedAt, syncedAt,
+        }) as LedgerRow)
+      }
+      return { parts: created }
+    })
+  },
+
   /** A member (or a treasurer for a member without the app) asks for a loan, naming seconders and their pledges. */
   async requestLoan(a, caller) {
     return writeGroup(checkId(a.groupId), async (tx) => {
@@ -866,7 +919,7 @@ export const actions = {
       checkRecordedAt(recordedAt, now(), group.startedAt)
       const targets = entries.filter((e) => e.id === a.targetId || e.paymentId === a.targetId)
       if (!targets.length) throw new RuleError('NOT_FOUND')
-      if (targets.some((t) => ['REVERSAL', 'PAYOUT', 'LOAN_DISBURSED', 'LOAN_PRINCIPAL', 'LOAN_INTEREST', 'SAVINGS_SEIZED', 'SAVINGS_INTEREST'].includes(t.type))) {
+      if (targets.some((t) => ['REVERSAL', 'PAYOUT', 'LOAN_DISBURSED', 'LOAN_PRINCIPAL', 'LOAN_INTEREST', 'SAVINGS_SEIZED', 'SAVINGS_INTEREST', 'SAVINGS_TO_CONTRIBUTION'].includes(t.type))) {
         throw new RuleError('LOCKED', 'this entry cannot be reversed')
       }
       if (isReversed(entries, a.targetId) || targets.some((t) => isReversed(entries, t.id) || (t.paymentId && isReversed(entries, t.paymentId)))) {

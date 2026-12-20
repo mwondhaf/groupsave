@@ -451,5 +451,8 @@
   "toast.defaultMarked": "Loan marked in default",
   "toast.memberAdded": "Member added",
   "toast.inviteReady": "Invite link ready",
-  "toast.nextRoundStarted": "Next round started"
+  "toast.nextRoundStarted": "Next round started",
+  "reg.useSavings": "Use {amount} from savings",
+  "toast.savingsUsed": "Contribution paid from savings",
+  "type.SAVINGS_TO_CONTRIBUTION": "Savings to contribution"
 }

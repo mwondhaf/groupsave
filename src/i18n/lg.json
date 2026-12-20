@@ -451,5 +451,8 @@
   "toast.defaultMarked": "Omubanja gulangiddwa nga gulemeddwa",
   "toast.memberAdded": "Membemba yongeddwa",
   "toast.inviteReady": "Link y'okuyita ettegedde",
-  "toast.nextRoundStarted": "Omusege oguddako gutandise"
+  "toast.nextRoundStarted": "Omusege oguddako gutandise",
+  "reg.useSavings": "Kozesa {amount} okuva ku kutereka",
+  "toast.savingsUsed": "Omusaasaanya gusasuddwa okuva ku kutereka",
+  "type.SAVINGS_TO_CONTRIBUTION": "Okuva ku kutereka okudda ku musaasaanya"
 }

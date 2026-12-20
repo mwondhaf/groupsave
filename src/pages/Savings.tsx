@@ -438,7 +438,7 @@ export default function Savings({ groupId, userId, openDeposit = false }: { grou
               ) : (
                 <Card className="gap-0 py-0">
                   {activity.map((e) => {
-                    const out = e.type === 'SAVINGS_WITHDRAWAL' || e.type === 'SAVINGS_SEIZED' || e.type === 'LOAN_DISBURSED'
+                    const out = e.type === 'SAVINGS_WITHDRAWAL' || e.type === 'SAVINGS_SEIZED' || e.type === 'SAVINGS_TO_CONTRIBUTION' || e.type === 'LOAN_DISBURSED'
                     return (
                       <div key={e.id} className="flex items-start justify-between gap-2 border-b border-border/60 px-4 py-3 last:border-b-0">
                         <div className="flex min-w-0 flex-col gap-0.5">
