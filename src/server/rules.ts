@@ -5,6 +5,8 @@
 export type EntryType =
   | 'CONTRIBUTION' | 'LEVY' | 'FINE' | 'FINE_PAYMENT' | 'WELFARE_COVER' | 'COVER_REPAYMENT'
   | 'PAYOUT' | 'REFUND' | 'WELFARE_OUT' | 'UT_DEPOSIT' | 'UT_WITHDRAWAL' | 'UT_VALUATION'
+  | 'SAVINGS_DEPOSIT' | 'SAVINGS_WITHDRAWAL' | 'SAVINGS_INTEREST' | 'SAVINGS_SEIZED'
+  | 'LOAN_DISBURSED' | 'LOAN_PRINCIPAL' | 'LOAN_INTEREST'
   | 'REVERSAL'
 export type Method = 'CASH' | 'MTN_MOMO' | 'AIRTEL_MONEY' | 'BANK'
 export type Role = 'MEMBER' | 'TREASURER' | 'SIGNATORY'
@@ -441,3 +443,142 @@ export const shortfall = (entries: Entry[], userId: string, cycle: number, contr
 
 /** Whether a passed proposal has already been used by a live ledger entry (refId). */
 export const proposalUsed = (entries: Entry[], proposalId: string) => live(entries).some((e) => e.refId === proposalId)
+
+// ---------- savings and loans ----------
+
+/** Borrower must hold at least 10% of the loan as their own free savings (the float). */
+export const LOAN_FLOAT_BP = 1_000
+export const MAX_LOAN_MONTHS = 60
+export const MAX_INTEREST_BP = 10_000 // 100% per month
+export const loanOpenStatus = (status: string) => status === 'PENDING' || status === 'APPROVED' || status === 'ACTIVE'
+
+/** Monthly interest in whole currency, truncated; simple interest over the term is this times the months. */
+export const loanMonthlyInterest = (principal: number, rateBp: number) => Math.floor((principal * rateBp) / 10_000)
+export const loanInterestTotal = (principal: number, rateBp: number, termMonths: number) => loanMonthlyInterest(principal, rateBp) * termMonths
+export const loanFloat = (principal: number) => Math.ceil((principal * LOAN_FLOAT_BP) / 10_000)
+/** The float plus the seconders' pledges must cover the principal; unpaid interest is not taken on default. */
+export const loanSecondersNeeded = (principal: number) => Math.max(0, principal - loanFloat(principal))
+
+export interface LoanLike {
+  id: string
+  borrowerUserId: string
+  principal: number
+  termMonths: number
+  interestRateBp: number
+  interestOnly: boolean | number
+  status: string
+  borrowerFloat: number
+  startsAt?: string | null
+  dueAt?: string | null
+}
+export interface SeconderLike {
+  loanId: string
+  userId: string
+  amount: number
+  status: string
+}
+
+/** A member's savings balance: deposits + interest shares, minus withdrawals and money taken on a default. */
+export function savingsBalance(entries: Entry[], userId: string): number {
+  const mine = live(entries).filter((e) => e.userId === userId)
+  const credit = sum(mine, (e) => e.type === 'SAVINGS_DEPOSIT' || e.type === 'SAVINGS_INTEREST')
+  const debit = sum(mine, (e) => e.type === 'SAVINGS_WITHDRAWAL' || e.type === 'SAVINGS_SEIZED')
+  return credit - debit
+}
+
+/** Cash in the savings pool right now: deposits and loan interest in, less withdrawals and money lent out. */
+export function savingsPool(entries: Entry[]): number {
+  const l = live(entries)
+  const inCash = sum(l, (e) => e.type === 'SAVINGS_DEPOSIT' || e.type === 'LOAN_INTEREST')
+  const outCash = sum(l, (e) => e.type === 'SAVINGS_WITHDRAWAL' || e.type === 'LOAN_DISBURSED')
+  return inCash + sum(l, (e) => e.type === 'LOAN_PRINCIPAL') - outCash
+}
+
+/** Savings locked as the borrower's float or pledged by seconders on open loans. */
+export function pledgedSavings(loans: LoanLike[], seconders: SeconderLike[], userId: string): number {
+  const open = new Map(loans.filter((l) => loanOpenStatus(l.status)).map((l) => [l.id, l]))
+  let total = 0
+  for (const l of open.values()) if (l.borrowerUserId === userId) total += l.borrowerFloat
+  for (const s of seconders) {
+    if (s.userId === userId && (s.status === 'PENDING' || s.status === 'APPROVED') && open.has(s.loanId)) total += s.amount
+  }
+  return total
+}
+
+/** Savings a member can withdraw now: their balance less pledges, and no more than the pool holds. */
+export function freeSavings(entries: Entry[], loans: LoanLike[], seconders: SeconderLike[], userId: string): number {
+  return Math.max(0, Math.min(savingsBalance(entries, userId) - pledgedSavings(loans, seconders, userId), savingsPool(entries)))
+}
+
+export function loanTotals(loan: LoanLike, entries: Entry[]) {
+  const l = live(entries).filter((e) => e.refId === loan.id)
+  const principalPaid = sum(l, (e) => e.type === 'LOAN_PRINCIPAL')
+  const interestPaid = sum(l, (e) => e.type === 'LOAN_INTEREST')
+  const monthlyInterest = loanMonthlyInterest(loan.principal, loan.interestRateBp)
+  const interest = monthlyInterest * loan.termMonths
+  const outstandingPrincipal = Math.max(0, loan.principal - principalPaid)
+  const outstandingInterest = Math.max(0, interest - interestPaid)
+  return {
+    monthlyInterest, interest, principalPaid, interestPaid,
+    outstandingPrincipal, outstandingInterest, outstanding: outstandingPrincipal + outstandingInterest,
+  }
+}
+
+export const loanOverdue = (loan: LoanLike, now: Date) => loan.status === 'ACTIVE' && !!loan.dueAt && now.getTime() >= Date.parse(loan.dueAt)
+
+export const addMonths = (date: Date, months: number) => {
+  const d = new Date(date.getTime())
+  d.setUTCMonth(d.getUTCMonth() + months)
+  return d
+}
+
+/** Split an interest payment between depositors in proportion to their savings balances (largest remainder). */
+export function allocateInterest(amount: number, balances: { userId: string; balance: number }[]): { userId: string; amount: number }[] {
+  if (!Number.isInteger(amount) || amount <= 0) return []
+  const positive = balances.filter((b) => b.balance > 0)
+  const total = positive.reduce((s, b) => s + b.balance, 0)
+  if (total <= 0) return []
+  const shares = positive.map((b) => {
+    const exact = (amount * b.balance) / total
+    const base = Math.floor(exact)
+    return { userId: b.userId, amount: base, frac: exact - base }
+  })
+  let left = amount - shares.reduce((s, x) => s + x.amount, 0)
+  const order = [...shares].sort((a, b) => b.frac - a.frac || a.userId.localeCompare(b.userId))
+  for (let i = 0; left > 0; i = (i + 1) % order.length, left--) order[i]!.amount += 1
+  return shares.filter((s) => s.amount > 0).map(({ userId, amount: n }) => ({ userId, amount: n }))
+}
+
+/** On default: the unpaid principal from the borrower's float first, then seconders pro-rata to their pledges. */
+export function defaultSeizures(loan: LoanLike, seconders: SeconderLike[], outstanding: number) {
+  const seizures: { userId: string; amount: number }[] = []
+  let left = Math.max(0, outstanding)
+  const take = (userId: string, cap: number) => {
+    const n = Math.min(left, Math.max(0, cap))
+    if (n > 0) {
+      seizures.push({ userId, amount: n })
+      left -= n
+    }
+  }
+  take(loan.borrowerUserId, loan.borrowerFloat)
+  const list = seconders.filter((s) => s.loanId === loan.id && s.status !== 'DECLINED')
+  const totalPledged = list.reduce((s, x) => s + x.amount, 0)
+  if (left > 0 && totalPledged > 0) {
+    const shares = list.map((s) => {
+      const exact = (left * s.amount) / totalPledged
+      const base = Math.floor(exact)
+      return { userId: s.userId, cap: s.amount, amount: base, frac: exact - base }
+    })
+    let rem = left - shares.reduce((s, x) => s + x.amount, 0)
+    const order = [...shares].sort((a, b) => b.frac - a.frac || a.userId.localeCompare(b.userId))
+    for (let i = 0; rem > 0; i = (i + 1) % order.length, rem--) order[i]!.amount += 1
+    for (const s of shares) {
+      const n = Math.min(s.amount, s.cap, left)
+      if (n > 0) {
+        seizures.push({ userId: s.userId, amount: n })
+        left -= n
+      }
+    }
+  }
+  return { seizures, unseized: left }
+}

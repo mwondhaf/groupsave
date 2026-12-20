@@ -129,6 +129,35 @@ export interface Approval {
   signatoryUserId: string
 }
 
+export interface Loan {
+  id: string
+  groupId: string
+  borrowerUserId: string
+  principal: number
+  termMonths: number
+  /** Monthly simple interest in basis points (100 = 1%). */
+  interestRateBp: number
+  interestOnly: boolean
+  status: string
+  borrowerFloat: number
+  requestedBy: string
+  reason: string | null
+  startsAt: string | null
+  dueAt: string | null
+  closedAt: string | null
+  createdAt?: string
+}
+
+export interface LoanSeconder {
+  loanId: string
+  groupId: string
+  userId: string
+  amount: number
+  status: string
+  recordedBy?: string | null
+  createdAt?: string
+}
+
 export interface Register {
   group: Group
   constitution: Constitution
@@ -140,6 +169,8 @@ export interface Register {
   votes: Vote[]
   withdrawals: WithdrawalRequest[]
   approvals: Approval[]
+  loans: Loan[]
+  loanSeconders: LoanSeconder[]
 }
 
 export interface MyGroups {

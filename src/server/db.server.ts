@@ -5,7 +5,7 @@ import { RuleError } from './rules'
 
 type Row = Record<string, unknown>
 const JSON_COLS = new Set(['payout_order', 'payload', 'eligible_user_ids'])
-const BOOL_COLS = new Set(['review_due', 'invest_payout', 'yes'])
+const BOOL_COLS = new Set(['review_due', 'invest_payout', 'yes', 'interest_only'])
 
 const snake = (k: string) => k.replace(/[A-Z]/g, (c) => `_${c.toLowerCase()}`)
 const camel = (k: string) => k.replace(/_([a-z])/g, (_, c: string) => c.toUpperCase())

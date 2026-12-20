@@ -5,6 +5,8 @@ import {
   investedThisCycle, lateMembers, live, nextRecipient, normaliseTxnId, owes, ownPaidThisCycle,
   paidThisCycle, payoutAllowed, possibleCashDuplicate, pot, refundDue, roleChangeError, RuleError,
   hasStarted, OFFSET, offsetThisCycle, readmitStatus, swapOrder, txnRequired, utBookValue, utValue, welfare, type Entry, type Member,
+  allocateInterest, defaultSeizures, freeSavings, loanFloat, loanInterestTotal, loanMonthlyInterest, loanOverdue, loanSecondersNeeded, loanTotals,
+  pledgedSavings, savingsBalance, savingsPool, type LoanLike, type SeconderLike,
 } from '../src/server/rules'
 
 let n = 0
@@ -311,6 +313,110 @@ describe('emergencies and members without the app', () => {
     ] as Entry[]
     expect(offsetThisCycle(e, 'u', 2)).toBe(55_000)
     expect(offsetThisCycle([...e, { id: 'r', type: 'REVERSAL', amount: 50_000, reversesId: 'a' } as Entry], 'u', 2)).toBe(0)
+  })
+})
+
+describe('savings and loans', () => {
+  const loan = (p: Partial<LoanLike> = {}): LoanLike => ({
+    id: 'l1', borrowerUserId: 'a', principal: 100_000, termMonths: 6, interestRateBp: 500, interestOnly: false,
+    status: 'ACTIVE', borrowerFloat: 10_000, startsAt: '2027-01-01T00:00:00.000Z', dueAt: '2027-07-01T00:00:00.000Z', ...p,
+  })
+  const seconder = (p: Partial<SeconderLike> = {}): SeconderLike => ({ loanId: 'l1', userId: 'b', amount: 45_000, status: 'APPROVED', ...p })
+
+  it('simple interest: 5% a month on 100,000 for 6 months = 30,000', () => {
+    expect(loanMonthlyInterest(100_000, 500)).toBe(5_000)
+    expect(loanInterestTotal(100_000, 500, 6)).toBe(30_000)
+    expect(loanFloat(100_000)).toBe(10_000)
+    expect(loanFloat(55_001)).toBe(5_501) // ceil 10%
+    expect(loanSecondersNeeded(100_000)).toBe(90_000)
+  })
+
+  it('balances: deposits + interest shares - withdrawals - seized savings', () => {
+    const entries = [
+      e({ type: 'SAVINGS_DEPOSIT', amount: 100_000, userId: 'a' }),
+      e({ type: 'SAVINGS_INTEREST', amount: 5_000, userId: 'a' }),
+      e({ type: 'SAVINGS_WITHDRAWAL', amount: 20_000, userId: 'a' }),
+      e({ type: 'SAVINGS_SEIZED', amount: 10_000, userId: 'a' }),
+    ]
+    expect(savingsBalance(entries, 'a')).toBe(75_000)
+    expect(savingsBalance(entries, 'b')).toBe(0)
+  })
+
+  it('pool cash: deposits and loan interest in, withdrawals and loans out, principal back in', () => {
+    const entries = [
+      e({ type: 'SAVINGS_DEPOSIT', amount: 200_000, userId: 'a' }),
+      e({ type: 'SAVINGS_DEPOSIT', amount: 100_000, userId: 'b' }),
+      e({ type: 'LOAN_DISBURSED', amount: 150_000, userId: 'a', refId: 'l1' }),
+      e({ type: 'LOAN_INTEREST', amount: 7_500, userId: 'a', refId: 'l1' }),
+      e({ type: 'SAVINGS_INTEREST', amount: 7_500, userId: 'b', refId: 'l1' }),
+      e({ type: 'LOAN_PRINCIPAL', amount: 50_000, userId: 'a', refId: 'l1' }),
+      e({ type: 'SAVINGS_WITHDRAWAL', amount: 20_000, userId: 'b' }),
+    ]
+    expect(savingsPool(entries)).toBe(200_000 + 100_000 - 150_000 + 7_500 + 50_000 - 20_000)
+  })
+
+  it('pledges lock savings; free savings never exceeds the pool cash', () => {
+    const loans = [loan()]
+    const seconders = [seconder()]
+    const entries = [
+      e({ type: 'SAVINGS_DEPOSIT', amount: 100_000, userId: 'a' }),
+      e({ type: 'SAVINGS_DEPOSIT', amount: 45_000, userId: 'b' }),
+      e({ type: 'LOAN_DISBURSED', amount: 100_000, userId: 'a', refId: 'l1' }),
+    ]
+    expect(pledgedSavings(loans, seconders, 'a')).toBe(10_000)
+    expect(pledgedSavings(loans, seconders, 'b')).toBe(45_000)
+    expect(savingsBalance(entries, 'a')).toBe(100_000)
+    expect(freeSavings(entries, loans, seconders, 'a')).toBe(45_000) // balance 100k - float 10k, pool 45k
+    expect(freeSavings(entries, loans, seconders, 'b')).toBe(0) // all pledged
+    expect(pledgedSavings([loan({ status: 'CLOSED' })], seconders, 'b')).toBe(0)
+  })
+
+  it('interest is shared by balance ratios with no lost cents', () => {
+    const shares = allocateInterest(10_000, [
+      { userId: 'a', balance: 100_000 },
+      { userId: 'b', balance: 50_000 },
+      { userId: 'c', balance: 0 },
+    ])
+    expect(shares.reduce((s, x) => s + x.amount, 0)).toBe(10_000)
+    expect(shares).toEqual([{ userId: 'a', amount: 6_667 }, { userId: 'b', amount: 3_333 }])
+  })
+
+  it('loan totals, closure and overdue', () => {
+    const l = loan()
+    const entries = [
+      e({ type: 'LOAN_INTEREST', amount: 5_000, refId: 'l1' }),
+      e({ type: 'LOAN_PRINCIPAL', amount: 40_000, refId: 'l1' }),
+      e({ type: 'LOAN_PRINCIPAL', amount: 5_000, refId: 'l1', recordedAt: '2027-02-01T00:00:00.000Z' }),
+    ]
+    const t = loanTotals(l, entries)
+    expect(t).toMatchObject({ monthlyInterest: 5_000, interest: 30_000, principalPaid: 45_000, interestPaid: 5_000, outstandingPrincipal: 55_000, outstandingInterest: 25_000, outstanding: 80_000 })
+    expect(loanOverdue(l, new Date('2027-06-30T00:00:00.000Z'))).toBe(false)
+    expect(loanOverdue(l, new Date('2027-07-02T00:00:00.000Z'))).toBe(true)
+    expect(loanOverdue({ ...l, status: 'CLOSED' }, new Date('2027-08-02T00:00:00.000Z'))).toBe(false)
+  })
+
+  it('default: borrower float first, then seconders pro-rata to their pledges', () => {
+    const l = loan()
+    const seconders = [
+      seconder({ userId: 'b', amount: 30_000 }),
+      seconder({ userId: 'c', amount: 60_000 }),
+    ]
+    expect(defaultSeizures(l, seconders, 100_000)).toEqual({
+      seizures: [
+        { userId: 'a', amount: 10_000 },
+        { userId: 'b', amount: 30_000 },
+        { userId: 'c', amount: 60_000 },
+      ],
+      unseized: 0,
+    })
+    const partial = defaultSeizures(l, seconders, 55_000)
+    expect(partial.seizures).toEqual([
+      { userId: 'a', amount: 10_000 },
+      { userId: 'b', amount: 15_000 },
+      { userId: 'c', amount: 30_000 },
+    ])
+    expect(partial.unseized).toBe(0)
+    expect(defaultSeizures(l, seconders, 20_000).seizures).toEqual([{ userId: 'a', amount: 10_000 }, { userId: 'b', amount: 3_333 }, { userId: 'c', amount: 6_667 }])
   })
 })
 

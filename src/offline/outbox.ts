@@ -2,7 +2,7 @@
 // online or offline, so there is one code path. Items live in IndexedDB and survive restarts.
 import { del, entries, get, set } from 'idb-keyval'
 
-export type Op = 'recordPayment' | 'recordEntry' | 'reverseEntry' | 'exitMember'
+export type Op = 'recordPayment' | 'recordEntry' | 'reverseEntry' | 'exitMember' | 'recordSavings' | 'disburseLoan' | 'recordLoanPayment' | 'defaultLoan'
 export type Status = 'PENDING' | 'SENDING' | 'REJECTED' | 'SENT_NO_PHOTO'
 
 export interface OutboxItem {

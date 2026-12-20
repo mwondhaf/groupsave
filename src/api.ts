@@ -31,7 +31,7 @@ export const persister = createAsyncStoragePersister({
 export const persistOptions = {
   persister,
   maxAge: WEEK,
-  buster: 'cf-v1', // bump when the cached data's shape changes (cf-v1: D1 rows)
+  buster: 'cf-v2', // bump when the cached data's shape changes (cf-v2: savings and loans)
   // The outbox query holds photo Blobs and already lives in IndexedDB: don't copy it into the cache.
   dehydrateOptions: { shouldDehydrateQuery: (q: { queryKey: readonly unknown[]; state: { status: string } }) => q.queryKey[0] !== 'outbox' && q.state.status === 'success' },
 }

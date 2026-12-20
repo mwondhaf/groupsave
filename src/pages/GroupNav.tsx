@@ -17,6 +17,7 @@ export default function GroupNav({ groupId }: { groupId: string }) {
   useEffect(() => { nav.current?.querySelector('[data-status="active"]')?.scrollIntoView({ inline: 'center', block: 'nearest' }) }, [treasurer])
   const tabs = [
     ['/g/$groupId', 'nav.register'],
+    ['/g/$groupId/savings', 'nav.savings'],
     ['/g/$groupId/history', 'nav.history'],
     ['/g/$groupId/welfare', 'nav.funds'],
     ['/g/$groupId/votes', 'nav.votes'],

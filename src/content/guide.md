@@ -36,6 +36,10 @@ A small extra amount each cycle goes into the welfare fund, separate from the po
 - **Emergency support** for a member facing a crisis, such as illness or a funeral.
 - **Welfare cover:** the fund pays a member's contribution; that member repays the fund.
 
+## Savings and loans
+
+Members can keep savings in the group's savings pool and withdraw what is not pledged. The pool can lend to a member who has their own float (at least 10% of the loan) and seconders whose savings cover the rest. The borrower pays simple interest, shared among savers by how much each has saved. They may pay interest only and the principal at the end. If a loan defaults, the unpaid principal is taken from the borrower's float first, then from the seconders' savings.
+
 ## Unit trusts
 
 After one full round, spare welfare money can go into a unit trust: a fund run by a company licensed by Uganda's Capital Markets Authority. Returns are not guaranteed. Withdrawals need 2 or 3 signatories, never one person alone.

@@ -1,7 +1,7 @@
 // Every user action (contracts/server-functions.md). Same rules (./rules.ts), same error codes; writes are queued on a Tx and committed in one D1
 // batch behind the group write guard (./db.server.ts), so an action is all-or-nothing.
 import { env } from 'cloudflare:workers'
-import type { Approval, Constitution, Cycle, Group, Invite, LedgerRow, Membership, MyGroups, Proposal, Register, Vote, WithdrawalRequest } from '../types'
+import type { Approval, Constitution, Cycle, Group, Invite, LedgerRow, Loan, LoanSeconder, Membership, MyGroups, Proposal, Register, Vote, WithdrawalRequest } from '../types'
 import { all, one, writeGroup, type Tx } from './db.server'
 import { CURRENCIES } from '../i18n'
 import {
@@ -10,6 +10,8 @@ import {
   METHODS, MIN_MEMBERS, nextRecipient, normaliseTxnId, owes, ownPaidThisCycle, payoutAllowed,
   hasStarted, OFFSET, possibleCashDuplicate, readmitStatus, swapOrder, pot, PROPOSAL_KINDS, proposalError, proposalUsed, refundDue, roleChangeError,
   RuleError, RULE_FIELDS, shortfall, txnRequired, utLockReason, utValue, VOTE_DAYS, welfare,
+  addMonths, allocateInterest, defaultSeizures, freeSavings, loanFloat, loanInterestTotal, loanOpenStatus, loanOverdue, loanSecondersNeeded, loanTotals,
+  pledgedSavings, savingsBalance, savingsPool, MAX_INTEREST_BP, MAX_LOAN_MONTHS,
   type Role,
 } from './rules'
 import type { Caller } from './session.server'
@@ -146,7 +148,7 @@ export const actions = {
     const me = members.find((m) => m.userId === caller.sub)
     if (!me) throw new RuleError('FORBIDDEN')
     const g = group.groupId
-    const [cycles, entries, invites, proposals, votes, withdrawals, approvals] = await Promise.all([
+    const [cycles, entries, invites, proposals, votes, withdrawals, approvals, loans, loanSeconders] = await Promise.all([
       loadCycles(g),
       loadEntries(g),
       me.role === 'TREASURER' && me.status !== 'EXITED' ? all<Invite>('SELECT * FROM invite WHERE group_id = ? ORDER BY created_at', g) : [],
@@ -154,9 +156,11 @@ export const actions = {
       all<Vote>('SELECT * FROM vote WHERE group_id = ?', g),
       all<WithdrawalRequest>('SELECT * FROM withdrawal_request WHERE group_id = ? ORDER BY created_at', g),
       all<Approval>('SELECT * FROM approval WHERE group_id = ?', g),
+      all<Loan>('SELECT * FROM savings_loan WHERE group_id = ? ORDER BY created_at', g),
+      all<LoanSeconder>('SELECT * FROM loan_seconder WHERE group_id = ?', g),
     ])
     const { writeSeq: _w, ...publicGroup } = group as Group & { writeSeq?: number }
-    return { group: publicGroup, constitution, members, cycles, entries, invites, proposals, votes, withdrawals, approvals }
+    return { group: publicGroup, constitution, members, cycles, entries, invites, proposals, votes, withdrawals, approvals, loans, loanSeconders }
   },
 
   async setLocale(a, caller) {
@@ -395,6 +399,226 @@ export const actions = {
     })
   },
 
+  // ----- savings and loans -----
+
+  /** Record a member's savings deposit or withdrawal (treasurer only, offline-safe). */
+  async recordSavings(a, caller) {
+    const id = checkId(a.id)
+    return writeGroup(checkId(a.groupId), async (tx) => {
+      const { group, members } = await loadGroup(a.groupId)
+      requireRole(members, caller.sub, ['TREASURER'])
+      const entries = await loadEntries(group.groupId)
+      const already = entries.find((e) => e.id === id)
+      if (already) return { entry: already }
+      const type = a.type === 'SAVINGS_WITHDRAWAL' ? 'SAVINGS_WITHDRAWAL' : 'SAVINGS_DEPOSIT'
+      const userId = String(a.userId ?? '')
+      const member = members.find((m) => m.userId === userId)
+      if (!member) throw new RuleError('NOT_FOUND', 'member')
+      if (type === 'SAVINGS_DEPOSIT' && member.status === 'EXITED') throw new RuleError('VALIDATION', 'member has left')
+      const amount = int(a.amount, 'amount', 1)
+      const recordedAt = String(a.recordedAt)
+      checkRecordedAt(recordedAt, now(), group.startedAt)
+      const { method, txn } = paymentFields(a)
+      const receiptKey = await checkReceiptKey(group.groupId, id, a.receiptKey)
+      if (type === 'SAVINGS_WITHDRAWAL') {
+        const [loans, seconders] = await Promise.all([
+          all<Loan>('SELECT * FROM savings_loan WHERE group_id = ?', group.groupId),
+          all<LoanSeconder>('SELECT * FROM loan_seconder WHERE group_id = ?', group.groupId),
+        ])
+        const free = freeSavings(entries, loans, seconders, userId)
+        if (amount > free) throw new RuleError('OVERPAYMENT', `only ${group.currency} ${free} can be withdrawn`)
+      }
+      if (txn) await claimTxn(tx, group.groupId, method, txn, id)
+      const entry = tx.insert('ledger_entry', {
+        id, groupId: group.groupId, type, amount, userId, paymentMethod: method, transactionId: txn, receiptKey,
+        recordedBy: caller.sub, recordedAt, syncedAt: now().toISOString(),
+      })
+      return { entry }
+    })
+  },
+
+  /** A member (or a treasurer for a member without the app) asks for a loan, naming seconders and their pledges. */
+  async requestLoan(a, caller) {
+    return writeGroup(checkId(a.groupId), async (tx) => {
+      const { group, members } = await loadGroup(a.groupId)
+      const borrowerId = a.borrowerId ? String(a.borrowerId) : caller.sub
+      if (borrowerId !== caller.sub) requireRole(members, caller.sub, ['TREASURER'])
+      const borrower = members.find((m) => m.userId === borrowerId)
+      if (!borrower || borrower.status !== 'ACTIVE') throw new RuleError('VALIDATION', 'borrower must be an active member')
+      const amount = int(a.amount, 'amount', 1)
+      const termMonths = int(a.termMonths, 'termMonths', 1, MAX_LOAN_MONTHS)
+      const rateBp = int(a.interestRateBp, 'interestRateBp', 0, MAX_INTEREST_BP)
+      const interestOnly = !!a.interestOnly
+      const reason = String(a.reason ?? '').trim().slice(0, 200) || null
+      const raw = Array.isArray(a.seconders) ? (a.seconders as { userId?: unknown; amount?: unknown }[]) : []
+      if (!raw.length) throw new RuleError('VALIDATION', 'at least one seconder')
+      const seconders = raw.map((s) => ({ userId: String(s.userId ?? ''), amount: int(Number(s.amount), 'seconder amount', 1) }))
+      if (new Set(seconders.map((s) => s.userId)).size !== seconders.length) throw new RuleError('VALIDATION', 'seconders must be different')
+      if (seconders.some((s) => s.userId === borrowerId)) throw new RuleError('VALIDATION', 'the borrower cannot second their own loan')
+      const [entries, loans, allSeconders] = await Promise.all([
+        loadEntries(group.groupId),
+        all<Loan>('SELECT * FROM savings_loan WHERE group_id = ?', group.groupId),
+        all<LoanSeconder>('SELECT * FROM loan_seconder WHERE group_id = ?', group.groupId),
+      ])
+      const float = loanFloat(amount)
+      const borrowerFree = savingsBalance(entries, borrowerId) - pledgedSavings(loans, allSeconders, borrowerId)
+      if (borrowerFree < float) throw new RuleError('VALIDATION', `borrower needs ${group.currency} ${float} free savings as float`)
+      for (const s of seconders) {
+        const m = members.find((x) => x.userId === s.userId)
+        if (!m || m.status !== 'ACTIVE') throw new RuleError('VALIDATION', 'seconders must be active members')
+        const free = savingsBalance(entries, s.userId) - pledgedSavings(loans, allSeconders, s.userId)
+        if (free < s.amount) throw new RuleError('VALIDATION', `${m.displayName} has only ${group.currency} ${Math.max(0, free)} free savings`)
+      }
+      const pledged = seconders.reduce((sum, s) => sum + s.amount, 0)
+      if (pledged < loanSecondersNeeded(amount)) throw new RuleError('VALIDATION', `seconders must cover ${group.currency} ${loanSecondersNeeded(amount)}`)
+      const loanId = crypto.randomUUID()
+      const loan = tx.insert('savings_loan', {
+        id: loanId, groupId: group.groupId, borrowerUserId: borrowerId, principal: amount, termMonths,
+        interestRateBp: rateBp, interestOnly, status: 'PENDING', borrowerFloat: float, requestedBy: caller.sub, reason,
+      })
+      for (const s of seconders) tx.insert('loan_seconder', { loanId, groupId: group.groupId, userId: s.userId, amount: s.amount, status: 'PENDING' })
+      return { loan, interest: loanInterestTotal(amount, rateBp, termMonths) }
+    })
+  },
+
+  /** A seconder approves or declines; a treasurer may record it for a seconder without the app. */
+  async answerLoanSeconder(a, caller) {
+    const found = await one<Loan>('SELECT * FROM savings_loan WHERE id = ?', checkId(a.loanId))
+    if (!found) throw new RuleError('NOT_FOUND')
+    return writeGroup(found.groupId, async (tx) => {
+      const { members } = await loadGroup(found.groupId)
+      const loan = (await one<Loan>('SELECT * FROM savings_loan WHERE id = ?', found.id))!
+      const seconderId = a.userId ? String(a.userId) : caller.sub
+      if (seconderId !== caller.sub) {
+        requireRole(members, caller.sub, ['TREASURER'])
+        const m = members.find((x) => x.userId === seconderId)
+        if (!m || m.email) throw new RuleError('FORBIDDEN')
+      }
+      const seconders = await all<LoanSeconder>('SELECT * FROM loan_seconder WHERE loan_id = ?', loan.id)
+      const mine = seconders.find((s) => s.userId === seconderId)
+      if (!mine) throw new RuleError('NOT_FOUND')
+      if (mine.status !== 'PENDING') return { status: mine.status, loanStatus: loan.status }
+      if (loan.status !== 'PENDING') throw new RuleError('CLOSED')
+      const approve = !!a.approve
+      tx.update('loan_seconder', { loanId: loan.id, userId: seconderId }, { status: approve ? 'APPROVED' : 'DECLINED', recordedBy: seconderId === caller.sub ? null : caller.sub })
+      const after = seconders.map((s) => (s.userId === seconderId ? { ...s, status: approve ? 'APPROVED' : 'DECLINED' } : s))
+      const loanStatus = after.some((s) => s.status === 'DECLINED') ? 'REJECTED' : after.every((s) => s.status === 'APPROVED') ? 'APPROVED' : 'PENDING'
+      if (loanStatus !== loan.status) tx.update('savings_loan', { id: loan.id }, { status: loanStatus })
+      return { status: approve ? 'APPROVED' : 'DECLINED', loanStatus }
+    })
+  },
+
+  /** Treasurer gives the approved loan from the savings pool (offline-safe). */
+  async disburseLoan(a, caller) {
+    const id = checkId(a.id)
+    return writeGroup(checkId(a.groupId), async (tx) => {
+      const { group, members } = await loadGroup(a.groupId)
+      requireRole(members, caller.sub, ['TREASURER'])
+      const entries = await loadEntries(group.groupId)
+      const already = entries.find((e) => e.id === id)
+      if (already) return { entry: already }
+      const loan = await one<Loan>('SELECT * FROM savings_loan WHERE id = ?', checkId(a.loanId))
+      if (!loan || loan.groupId !== group.groupId) throw new RuleError('NOT_FOUND')
+      if (loan.status !== 'APPROVED') throw new RuleError('NOT_APPROVED')
+      const borrower = members.find((m) => m.userId === loan.borrowerUserId)
+      if (!borrower || borrower.status !== 'ACTIVE') throw new RuleError('LOCKED', 'the borrower is no longer active')
+      const pool = savingsPool(entries)
+      if (loan.principal > pool) throw new RuleError('VALIDATION', `the savings pool holds ${group.currency} ${pool}`)
+      const recordedAt = String(a.recordedAt)
+      checkRecordedAt(recordedAt, now(), group.startedAt)
+      const { method, txn } = paymentFields(a)
+      const receiptKey = await checkReceiptKey(group.groupId, id, a.receiptKey)
+      if (txn) await claimTxn(tx, group.groupId, method, txn, id)
+      const startsAt = now()
+      const due = addMonths(startsAt, loan.termMonths)
+      const entry = tx.insert('ledger_entry', {
+        id, groupId: group.groupId, type: 'LOAN_DISBURSED', amount: loan.principal, userId: loan.borrowerUserId, refId: loan.id,
+        paymentMethod: method, transactionId: txn, receiptKey, recordedBy: caller.sub, recordedAt, syncedAt: now().toISOString(),
+      })
+      tx.update('savings_loan', { id: loan.id }, { status: 'ACTIVE', startsAt: startsAt.toISOString(), dueAt: due.toISOString() })
+      return { entry }
+    })
+  },
+
+  /** Borrower repays interest first, then principal; interest is shared among depositors by their balances. */
+  async recordLoanPayment(a, caller) {
+    const id = checkId(a.id)
+    return writeGroup(checkId(a.groupId), async (tx) => {
+      const { group, members } = await loadGroup(a.groupId)
+      requireRole(members, caller.sub, ['TREASURER'])
+      const entries = await loadEntries(group.groupId)
+      const existing = entries.filter((e) => e.paymentId === id)
+      if (existing.length) return { parts: existing }
+      const loan = await one<Loan>('SELECT * FROM savings_loan WHERE id = ?', checkId(a.loanId))
+      if (!loan || loan.groupId !== group.groupId) throw new RuleError('NOT_FOUND')
+      if (loan.status !== 'ACTIVE') throw new RuleError('CLOSED')
+      const recordedAt = String(a.recordedAt)
+      checkRecordedAt(recordedAt, now(), group.startedAt)
+      const amount = int(a.amount, 'amount', 1)
+      const { method, txn } = paymentFields(a)
+      const receiptKey = await checkReceiptKey(group.groupId, id, a.receiptKey)
+      const totals = loanTotals(loan, entries)
+      if (a.interestOnly && amount > totals.outstandingInterest) {
+        throw new RuleError('OVERPAYMENT', `interest outstanding is ${group.currency} ${totals.outstandingInterest}`)
+      }
+      if (!a.interestOnly && amount > totals.outstanding) throw new RuleError('OVERPAYMENT', `outstanding is ${group.currency} ${totals.outstanding}`)
+      if (txn) await claimTxn(tx, group.groupId, method, txn, id)
+      const interestPart = Math.min(amount, totals.outstandingInterest)
+      const principalPart = amount - interestPart
+      const syncedAt = now().toISOString()
+      const base = { groupId: group.groupId, paymentMethod: method, transactionId: txn, receiptKey, recordedBy: caller.sub, recordedAt, syncedAt }
+      const created: LedgerRow[] = []
+      let part = 0
+      if (interestPart > 0) {
+        created.push(tx.insert('ledger_entry', { ...base, id: `${id}#${++part}`, type: 'LOAN_INTEREST', amount: interestPart, userId: loan.borrowerUserId, refId: loan.id, paymentId: id }) as LedgerRow)
+        const shares = allocateInterest(interestPart, members.map((m) => ({ userId: m.userId, balance: savingsBalance(entries, m.userId) })))
+        for (const [i, share] of shares.entries()) {
+          created.push(tx.insert('ledger_entry', {
+            ...base, id: `${id}#i${i + 1}`, type: 'SAVINGS_INTEREST', amount: share.amount, userId: share.userId, refId: loan.id, reason: 'loan interest share',
+          }) as LedgerRow)
+        }
+      }
+      if (principalPart > 0) {
+        created.push(tx.insert('ledger_entry', { ...base, id: `${id}#${++part}`, type: 'LOAN_PRINCIPAL', amount: principalPart, userId: loan.borrowerUserId, refId: loan.id, paymentId: id }) as LedgerRow)
+      }
+      const after = loanTotals(loan, [...entries, ...created])
+      if (after.outstanding === 0) tx.update('savings_loan', { id: loan.id }, { status: 'CLOSED', closedAt: syncedAt })
+      return { parts: created }
+    })
+  },
+
+  /** Overdue loan: take the unpaid principal from the borrower's float first, then the seconders' savings. */
+  async defaultLoan(a, caller) {
+    const id = checkId(a.id)
+    return writeGroup(checkId(a.groupId), async (tx) => {
+      const { group, members } = await loadGroup(a.groupId)
+      requireRole(members, caller.sub, ['TREASURER'])
+      const loan = await one<Loan>('SELECT * FROM savings_loan WHERE id = ?', checkId(a.loanId))
+      if (!loan || loan.groupId !== group.groupId) throw new RuleError('NOT_FOUND')
+      if (loan.status === 'DEFAULTED') return { seizures: [] }
+      if (loan.status !== 'ACTIVE') throw new RuleError('LOCKED', 'only an active loan can default')
+      const entries = await loadEntries(group.groupId)
+      const totals = loanTotals(loan, entries)
+      if (totals.outstandingPrincipal <= 0) throw new RuleError('LOCKED', 'nothing outstanding')
+      if (!loanOverdue(loan, now())) throw new RuleError('LOCKED', 'the loan is not due yet')
+      const seconders = await all<LoanSeconder>('SELECT * FROM loan_seconder WHERE loan_id = ?', loan.id)
+      const { seizures, unseized } = defaultSeizures(loan, seconders, totals.outstandingPrincipal)
+      if (unseized > 0) throw new RuleError('VALIDATION', 'pledged savings do not cover the loan')
+      for (const s of seizures) {
+        if (savingsBalance(entries, s.userId) < s.amount) throw new RuleError('LOCKED', 'savings changed since the pledge')
+      }
+      const recordedAt = String(a.recordedAt)
+      checkRecordedAt(recordedAt, now(), group.startedAt)
+      const syncedAt = now().toISOString()
+      seizures.forEach((s, i) => tx.insert('ledger_entry', {
+        id: `${id}#${i + 1}`, groupId: group.groupId, type: 'SAVINGS_SEIZED', amount: s.amount, userId: s.userId, refId: loan.id,
+        reason: 'loan default', recordedBy: caller.sub, recordedAt, syncedAt,
+      }))
+      tx.update('savings_loan', { id: loan.id }, { status: 'DEFAULTED', closedAt: syncedAt })
+      return { seizures }
+    })
+  },
+
   async drawPayoutOrder(a, caller) {
     return writeGroup(checkId(a.groupId), async (tx) => {
       const { group, constitution, members } = await loadGroup(a.groupId)
@@ -602,9 +826,25 @@ export const actions = {
       checkRecordedAt(recordedAt, now(), group.startedAt)
       const targets = entries.filter((e) => e.id === a.targetId || e.paymentId === a.targetId)
       if (!targets.length) throw new RuleError('NOT_FOUND')
-      if (targets.some((t) => t.type === 'REVERSAL' || t.type === 'PAYOUT')) throw new RuleError('LOCKED', 'payouts and reversals cannot be reversed')
+      if (targets.some((t) => ['REVERSAL', 'PAYOUT', 'LOAN_DISBURSED', 'LOAN_PRINCIPAL', 'LOAN_INTEREST', 'SAVINGS_SEIZED', 'SAVINGS_INTEREST'].includes(t.type))) {
+        throw new RuleError('LOCKED', 'this entry cannot be reversed')
+      }
       if (isReversed(entries, a.targetId) || targets.some((t) => isReversed(entries, t.id) || (t.paymentId && isReversed(entries, t.paymentId)))) {
         throw new RuleError('ALREADY_REVERSED')
+      }
+      // A reversed savings deposit must not push a member's balance below their pledges or empty the pool.
+      const savings = targets.filter((t) => t.type === 'SAVINGS_DEPOSIT' || t.type === 'SAVINGS_WITHDRAWAL')
+      if (savings.length) {
+        const [loans, seconders] = await Promise.all([
+          all<Loan>('SELECT * FROM savings_loan WHERE group_id = ?', group.groupId),
+          all<LoanSeconder>('SELECT * FROM loan_seconder WHERE group_id = ?', group.groupId),
+        ])
+        for (const t of savings) {
+          const userId = t.userId ?? ''
+          const delta = t.type === 'SAVINGS_DEPOSIT' ? -t.amount : t.amount
+          if (savingsBalance(entries, userId) + delta < pledgedSavings(loans, seconders, userId)) throw new RuleError('LOCKED', 'that savings is pledged or already used')
+          if (savingsPool(entries) + delta < 0) throw new RuleError('LOCKED', 'the savings pool has been lent out')
+        }
       }
       const entry = tx.insert('ledger_entry', {
         id, groupId: group.groupId, type: 'REVERSAL', amount: targets.reduce((s, t) => s + t.amount, 0),
@@ -625,6 +865,18 @@ export const actions = {
       const member = members.find((m) => m.userId === a.userId)
       if (!member) throw new RuleError('NOT_FOUND')
       if (member.status === 'EXITING' || member.status === 'EXITED') return { status: member.status } // retry
+      // A member with a live loan, or seconding one, cannot leave until it is settled.
+      const [loans, seconders] = await Promise.all([
+        all<Loan>('SELECT * FROM savings_loan WHERE group_id = ?', group.groupId),
+        all<LoanSeconder>('SELECT * FROM loan_seconder WHERE group_id = ?', group.groupId),
+      ])
+      if (loans.some((l) => l.borrowerUserId === member.userId && loanOpenStatus(l.status))) {
+        throw new RuleError('LOCKED', 'settle their savings loan first')
+      }
+      const openLoanIds = new Set(loans.filter((l) => loanOpenStatus(l.status)).map((l) => l.id))
+      if (seconders.some((s) => s.userId === member.userId && (s.status === 'PENDING' || s.status === 'APPROVED') && openLoanIds.has(s.loanId))) {
+        throw new RuleError('LOCKED', 'they are seconding a loan')
+      }
       const cycles = await loadCycles(group.groupId)
       const received = receivedThisRotation(cycles, group.rotation)
       const status = member.status === 'WAITING' ? 'EXITED' : exitStatus(received.has(member.userId))
