@@ -90,7 +90,7 @@ export function payoutTurn(userId: string, order: string[] | null, cycles: Cycle
   const paid = mine ? live(entries).filter((e) => e.type === 'PAYOUT' && e.cycleNumber === mine.number).reduce((s, e) => s + e.amount, 0) : 0
   const position = order?.indexOf(userId) ?? -1
   const first = now[0]
-  const days = frequency === 'WEEKLY' ? 7 : frequency === 'FORTNIGHTLY' ? 14 : 30 // same step as rules.cycleDates
+  const days = frequency === 'DAILY' ? 1 : frequency === 'WEEKLY' ? 7 : frequency === 'FORTNIGHTLY' ? 14 : 30 // same step as rules.cycleDates
   return {
     received: mine && paid > 0 ? { cycle: mine.number, amount: paid, at: mine.startsAt } : undefined,
     current: !!mine && paid === 0,

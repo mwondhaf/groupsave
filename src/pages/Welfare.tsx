@@ -5,6 +5,7 @@ import { Card, CardContent } from '@/components/ui/card'
 import { Empty, EmptyDescription, EmptyHeader } from '@/components/ui/empty'
 import { Input } from '@/components/ui/input'
 import { useState, type FormEvent } from 'react'
+import { toast } from 'sonner'
 import { queueWrite, useRegister, type Proposal } from '../api'
 import { live, METHODS, proposalUsed, txnRequired, welfare } from '../server/rules'
 import { formatDate, formatMoney, t } from '../i18n'
@@ -45,6 +46,7 @@ export default function Welfare({ groupId, userId }: { groupId: string; userId: 
       ...(p.kind === 'WELFARE_OUT' ? { paymentMethod: method, transactionId: String(f.get('txn') ?? '').trim() || undefined } : {}),
     })
     setRecording(undefined)
+    toast.success(t('toast.paymentQueued'))
   }
 
   return (

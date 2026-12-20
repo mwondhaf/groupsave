@@ -330,7 +330,7 @@ export function possibleCashDuplicate(
 
 /** Deadline for a cycle starting at `startsAt`. */
 export function cycleDates(startsAt: Date, frequency: string, deadlineDayOffset: number) {
-  const days = frequency === 'WEEKLY' ? 7 : frequency === 'FORTNIGHTLY' ? 14 : 30
+  const days = frequency === 'DAILY' ? 1 : frequency === 'WEEKLY' ? 7 : frequency === 'FORTNIGHTLY' ? 14 : 30
   const offset = Math.min(Math.max(deadlineDayOffset, 0), days)
   const deadline = new Date(startsAt.getTime() + offset * 86_400_000)
   const next = new Date(startsAt.getTime() + days * 86_400_000)
@@ -402,7 +402,7 @@ export function proposalError(kind: string, p: Record<string, unknown>, members:
       const keys = Object.keys(p)
       if (!keys.length || keys.some((k) => !(RULE_FIELDS as readonly string[]).includes(k))) return 'fields'
       if ('contributionAmount' in p && !wholeAtLeast(p.contributionAmount, 1)) return 'contributionAmount'
-      if ('frequency' in p && !['WEEKLY', 'FORTNIGHTLY', 'MONTHLY'].includes(String(p.frequency))) return 'frequency'
+      if ('frequency' in p && !['DAILY', 'WEEKLY', 'FORTNIGHTLY', 'MONTHLY'].includes(String(p.frequency))) return 'frequency'
       if ('deadlineDayOffset' in p && !wholeAtLeast(p.deadlineDayOffset, 0, 30)) return 'deadlineDayOffset'
       if ('lateFine' in p && !wholeAtLeast(p.lateFine, 0)) return 'lateFine'
       if ('welfareLevy' in p && !wholeAtLeast(p.welfareLevy, 0)) return 'welfareLevy'

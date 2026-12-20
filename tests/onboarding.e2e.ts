@@ -61,11 +61,11 @@ test('a treasurer creates a group and a new member joins from the invite link', 
   await expect(screen.getByRole('button', { name: /Leaver L.*Joins next rotation/ })).toBeVisible()
 
   // Swap the two upcoming turns in the order.
-  const orderBefore = await screen.getByRole('list').textContent()
+  const orderBefore = await screen.getByRole('list', { name: 'Payout order' }).textContent()
   await screen.getByLabel('Swap').selectOption({ label: 'Member A' })
   await screen.getByLabel('with').selectOption({ label: 'Treasurer T' })
   await screen.getByRole('button', { name: 'Swap turns' }).tap()
-  await expect.poll(() => screen.getByRole('list').textContent(), { timeout: 10_000 }).not.toBe(orderBefore)
+  await expect.poll(() => screen.getByRole('list', { name: 'Payout order' }).textContent(), { timeout: 10_000 }).not.toBe(orderBefore)
 
   // Home: a member leaves and is readmitted for the next round (without a refund due).
   await screen.getByRole('link', { name: 'Home' }).tap()
@@ -94,7 +94,10 @@ test('a treasurer creates a group and a new member joins from the invite link', 
       await screen.getByLabel('Transaction ID').fill('MP2601011234')
     }
     await payout.tap()
-    if (cycle === 1) await expect(screen.getByText(/MTN Mobile Money · MP2601011234/)).toBeVisible()
+    if (cycle === 1) {
+      await screen.getByRole('button', { name: /Payments/ }).tap()
+      await expect(screen.getByText(/MTN Mobile Money · MP2601011234/)).toBeVisible()
+    }
     if (cycle === 2) await expect(screen.getByText('Round 1 is finished', { exact: false })).toBeVisible()
   }
 
@@ -137,7 +140,8 @@ test('a treasurer creates a group and a new member joins from the invite link', 
   await screen.getByRole('button', { name: 'Record payment' }).tap()
   await expect(screen.getByText('Outstanding UGX 125,000')).toBeVisible()
   await expect(screen.getByText('Interest paid UGX 5,000')).toBeVisible()
-  await expect(screen.getByText(/Interest share/).first()).toBeVisible()
+  await screen.getByRole('button', { name: 'Savings & loan activity' }).tap()
+  await expect(screen.getByRole('button', { name: 'All time' })).toBeVisible()
 
   await screen.getByRole('link', { name: 'Settings' }).tap()
   await screen.getByRole('button', { name: 'Invite a member' }).tap()

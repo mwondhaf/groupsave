@@ -19,7 +19,7 @@ import type { Caller } from './session.server'
 export type Args = Record<string, any> // eslint-disable-line @typescript-eslint/no-explicit-any -- validated field by field below
 
 const ROLES: Role[] = ['MEMBER', 'TREASURER', 'SIGNATORY']
-const FREQUENCIES = ['WEEKLY', 'FORTNIGHTLY', 'MONTHLY']
+const FREQUENCIES = ['DAILY', 'WEEKLY', 'FORTNIGHTLY', 'MONTHLY']
 const ID = /^[A-Za-z0-9-]{8,64}$/
 const now = () => new Date()
 

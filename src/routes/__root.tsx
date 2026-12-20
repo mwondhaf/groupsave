@@ -13,6 +13,7 @@ import { Input } from '@/components/ui/input'
 import { InputOTP, InputOTPGroup, InputOTPSlot } from '@/components/ui/input-otp'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { Alert, AlertDescription } from '@/components/ui/alert'
+import { Toaster } from '@/components/ui/sonner'
 import css from '../index.css?url'
 
 export const Route = createRootRoute({
@@ -69,6 +70,7 @@ function App() {
   return (
     <PersistQueryClientProvider client={queryClient} persistOptions={persistOptions}>
       <Gate />
+      <Toaster position="top-center" />
     </PersistQueryClientProvider>
   )
 }

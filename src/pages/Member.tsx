@@ -4,10 +4,13 @@ import { Badge } from '@/components/ui/badge'
 import { Card, CardContent, CardDescription, CardHeader } from '@/components/ui/card'
 import { Empty, EmptyDescription, EmptyHeader } from '@/components/ui/empty'
 import { Bars } from '@/components/charts'
+import { useState } from 'react'
 import { useRegister } from '../api'
 import { live, owes, owesTotal } from '../server/rules'
 import { cycleStats, memberTotals, paidGrid, payoutTurn, wasDue } from '../lib/stats'
+import { inPeriod, type Period } from '../lib/filters'
 import { cycleLabel, formatDate, formatMonth, formatMoney, t } from '../i18n'
+import PeriodFilter from '../components/PeriodFilter'
 import GroupNav from './GroupNav'
 
 const CHARGE = new Set(['FINE']) // charged to the member, not money moved: shown muted
@@ -16,6 +19,7 @@ export const initials = (name: string) => name.split(/\s+/).filter(Boolean).slic
 
 export default function Member({ groupId, memberId, userId }: { groupId: string; memberId: string; userId: string }) {
   const { reg, error } = useRegister(groupId)
+  const [activityPeriod, setActivityPeriod] = useState<Period>('all')
   if (!reg) return <p>{error ?? t('app.loading')}</p>
   const { group, constitution: c, members, cycles, entries } = reg
   const m = members.find((x) => x.userId === memberId)
@@ -32,7 +36,7 @@ export default function Member({ groupId, memberId, userId }: { groupId: string;
   const mine = stats.filter((s) => wasDue(m, s.number, paid.get(s.number) ?? 0))
   const received = new Set(cycles.filter((x) => x.recipientUserId === m.userId).map((x) => x.number))
   const activity = live(entries)
-    .filter((e) => e.userId === m.userId || (e.type === 'PAYOUT' && e.cycleNumber != null && received.has(e.cycleNumber)))
+    .filter((e) => (e.userId === m.userId || (e.type === 'PAYOUT' && e.cycleNumber != null && received.has(e.cycleNumber))) && inPeriod(e.recordedAt, activityPeriod))
     .sort((a, b) => b.recordedAt.localeCompare(a.recordedAt))
 
   return (
@@ -123,7 +127,10 @@ export default function Member({ groupId, memberId, userId }: { groupId: string;
       </section>
 
       <section className="flex flex-col gap-3">
-        <h2 className="font-serif text-2xl">{t('me.activity')}</h2>
+        <div className="flex flex-col gap-2">
+          <h2 className="font-serif text-2xl">{t('me.activity')}</h2>
+          <PeriodFilter value={activityPeriod} onChange={setActivityPeriod} />
+        </div>
         {activity.length === 0 ? (
           <Empty className="border"><EmptyHeader><EmptyDescription>{t('me.noActivity')}</EmptyDescription></EmptyHeader></Empty>
         ) : (

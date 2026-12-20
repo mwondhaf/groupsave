@@ -1,22 +1,29 @@
 // Month by month: what each cycle collected, how the group's money moved, and who paid when.
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card'
 import { Empty, EmptyDescription, EmptyHeader } from '@/components/ui/empty'
+import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { Bars, StepLine } from '@/components/charts'
 import { Link } from '@tanstack/react-router'
+import { useState } from 'react'
 import { useRegister } from '../api'
 import { cycleStats, heldOverTime, paidGrid, wasDue } from '../lib/stats'
+import { inPeriod, type Period } from '../lib/filters'
 import { cycleLabel, formatDay, formatMonth, formatMoney, formatMoneyShort, t } from '../i18n'
+import PeriodFilter from '../components/PeriodFilter'
 import GroupNav from './GroupNav'
 
 export default function History({ groupId }: { groupId: string }) {
   const { reg, error } = useRegister(groupId)
+  const [period, setPeriod] = useState<Period>('all')
+  const [memberFilter, setMemberFilter] = useState('all')
   if (!reg) return <p>{error ?? t('app.loading')}</p>
   const { group, constitution: c, members, cycles, entries } = reg
   const name = (id: string) => members.find((m) => m.userId === id)?.displayName ?? '?'
-  const stats = cycleStats(cycles, members, entries, c.contributionAmount)
-  const held = heldOverTime(entries)
+  const stats = cycleStats(cycles.filter((x) => inPeriod(x.startsAt, period)), members, entries, c.contributionAmount)
+  const held = heldOverTime(entries).filter((p) => inPeriod(p.at, period))
   const grid = paidGrid(entries)
   const recent = stats.slice(-12) // the grid shows the last 12 cycles; the list below has them all
+  const gridMembers = memberFilter === 'all' ? members : members.filter((m) => m.userId === memberFilter)
 
   return (
     <main className="flex flex-col gap-6">
@@ -26,8 +33,12 @@ export default function History({ groupId }: { groupId: string }) {
         <h1 className="font-serif text-3xl tracking-tight">{t('hist.title')}</h1>
       </div>
 
+      <div className="flex flex-col gap-2">
+        <PeriodFilter value={period} onChange={setPeriod} />
+      </div>
+
       {stats.length === 0 ? (
-        <Empty className="border"><EmptyHeader><EmptyDescription>{t('hist.none')}</EmptyDescription></EmptyHeader></Empty>
+        <Empty className="border"><EmptyHeader><EmptyDescription>{period === 'all' ? t('hist.none') : t('hist.nonePeriod')}</EmptyDescription></EmptyHeader></Empty>
       ) : (
         <>
           <Card>
@@ -65,7 +76,13 @@ export default function History({ groupId }: { groupId: string }) {
           )}
 
           <section className="flex flex-col gap-3">
-            <h2 className="font-serif text-2xl">{t('hist.grid')}</h2>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="font-serif text-2xl">{t('hist.grid')}</h2>
+              <NativeSelect size="sm" aria-label={t('filter.member')} value={memberFilter} onChange={(e) => setMemberFilter(e.target.value)} className="w-auto">
+                <NativeSelectOption value="all">{t('filter.allMembers')}</NativeSelectOption>
+                {members.map((m) => <NativeSelectOption key={m.userId} value={m.userId}>{m.displayName}</NativeSelectOption>)}
+              </NativeSelect>
+            </div>
             <Card className="py-0">
               <div className="overflow-x-auto">
                 <table className="w-full border-collapse text-sm">
@@ -76,7 +93,7 @@ export default function History({ groupId }: { groupId: string }) {
                     </tr>
                   </thead>
                   <tbody>
-                    {members.map((m) => (
+                    {gridMembers.map((m) => (
                       <tr key={m.userId} className="border-t">
                         <th scope="row" className="sticky left-0 max-w-32 truncate bg-card px-3 py-2 text-left font-normal">
                           <Link to="/g/$groupId/m/$userId" params={{ groupId, userId: m.userId }} className="underline-offset-4 hover:underline">{m.displayName}</Link>

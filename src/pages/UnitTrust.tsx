@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { useState, type FormEvent } from 'react'
+import { toast } from 'sonner'
 import { errorText, queueWrite, receiptUrl, useCall, useRegister } from '../api'
 import { approvalsCount, live, METHODS, txnRequired, utBookValue, utLockReason, utValue, welfare } from '../server/rules'
 import { formatDate, formatMoney, t } from '../i18n'
@@ -36,8 +37,9 @@ export default function UnitTrust({ groupId, userId }: { groupId: string; userId
     const money = { paymentMethod: String(f.get('method') ?? 'BANK'), transactionId: String(f.get('txn') ?? '').trim() || undefined }
     if (form === 'deposit') void queueWrite(groupId, 'recordEntry', { type: 'UT_DEPOSIT', source: 'WELFARE', amount, ...money }, photo)
     if (form === 'valuation') void queueWrite(groupId, 'recordEntry', { type: 'UT_VALUATION', amount })
-    if (form === 'request') action.mutate({ name: 'requestWithdrawal', args: { groupId, amount, reason: String(f.get('reason')).trim() } })
+    if (form === 'request') action.mutate({ name: 'requestWithdrawal', args: { groupId, amount, reason: String(f.get('reason')).trim() } }, { onSuccess: () => toast.success(t('toast.saved')) })
     if (form?.startsWith('execute:')) void queueWrite(groupId, 'recordEntry', { type: 'UT_WITHDRAWAL', refId: form.slice(8), amount, ...money }, photo)
+    if (form === 'deposit' || form === 'valuation' || form?.startsWith('execute:')) toast.success(t('toast.paymentQueued'))
     setForm(undefined)
   }
 
@@ -102,7 +104,7 @@ export default function UnitTrust({ groupId, userId }: { groupId: string; userId
                   <p className="text-xs tracking-wide text-muted-foreground uppercase">{t('ut.approvals', { n: approvalsCount(mine), required: c.signatoriesRequired })}</p>
                   <div className="flex flex-wrap gap-2">
                     {me?.role === 'SIGNATORY' && w.status !== 'EXECUTED' && (approvedByMe ? <em>{t('ut.approved')}</em> : (
-                      <Button disabled={action.isPending || !navigator.onLine} onClick={() => action.mutate({ name: 'approveWithdrawal', args: { requestId: w.id } })}>{t('ut.approve')}</Button>
+                      <Button disabled={action.isPending || !navigator.onLine} onClick={() => action.mutate({ name: 'approveWithdrawal', args: { requestId: w.id } }, { onSuccess: () => toast.success(t('toast.saved')) })}>{t('ut.approve')}</Button>
                     ))}
                     {me?.role === 'TREASURER' && w.status === 'APPROVED' && (
                       <Button onClick={() => setForm(`execute:${w.id}`)}>{t('ut.execute')}</Button>

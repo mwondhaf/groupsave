@@ -115,7 +115,7 @@ export default function Groups({ userId }: { userId: string }) {
             <Field>
               <FieldLabel htmlFor="frequency">{t('form.frequency')}</FieldLabel>
               <NativeSelect id="frequency" name="frequency" defaultValue="MONTHLY" className="w-full">
-                {['WEEKLY', 'FORTNIGHTLY', 'MONTHLY'].map((f) => <NativeSelectOption key={f} value={f}>{t(`freq.${f}`)}</NativeSelectOption>)}
+                {['DAILY', 'WEEKLY', 'FORTNIGHTLY', 'MONTHLY'].map((f) => <NativeSelectOption key={f} value={f}>{t(`freq.${f}`)}</NativeSelectOption>)}
               </NativeSelect>
             </Field>
             <Field>

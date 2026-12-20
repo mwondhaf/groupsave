@@ -9,6 +9,7 @@ import { Input } from '@/components/ui/input'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { Textarea } from '@/components/ui/textarea'
 import { useState, type FormEvent } from 'react'
+import { toast } from 'sonner'
 import { errorText, useCall, useRegister, type Membership, type Proposal, type Register } from '../api'
 import { isYearOld, PROPOSAL_KINDS, RULE_FIELDS, votesNeeded, type ProposalKind } from '../server/rules'
 import { formatDate, formatMoney, t } from '../i18n'
@@ -74,8 +75,8 @@ export default function Votes({ groupId, userId }: { groupId: string; userId: st
               ) : (
                 <div className="flex flex-wrap gap-2">
                   {/* Votes are online-only: the result has to be immediate (research R14). */}
-                  <Button disabled={action.isPending || !navigator.onLine} onClick={() => action.mutate({ name: 'vote', args: { proposalId: p.id, yes: true } })}>{t('votes.yes')}</Button>
-                  <Button variant="secondary" disabled={action.isPending || !navigator.onLine} onClick={() => action.mutate({ name: 'vote', args: { proposalId: p.id, yes: false } })}>{t('votes.no')}</Button>
+                  <Button disabled={action.isPending || !navigator.onLine} onClick={() => action.mutate({ name: 'vote', args: { proposalId: p.id, yes: true } }, { onSuccess: () => toast.success(t('toast.voteRecorded')) })}>{t('votes.yes')}</Button>
+                  <Button variant="secondary" disabled={action.isPending || !navigator.onLine} onClick={() => action.mutate({ name: 'vote', args: { proposalId: p.id, yes: false } }, { onSuccess: () => toast.success(t('toast.voteRecorded')) })}>{t('votes.no')}</Button>
                   {!navigator.onLine && <p className="text-sm text-muted-foreground">{t('votes.offline')}</p>}
                 </div>
               )}
@@ -86,8 +87,8 @@ export default function Votes({ groupId, userId }: { groupId: string; userId: st
                     <div key={m.userId} className="flex items-center justify-between gap-2">
                       <span className="truncate font-serif">{m.displayName}</span>
                       <span className="flex shrink-0 gap-1">
-                        <Button size="sm" variant="secondary" disabled={action.isPending || !navigator.onLine} onClick={() => action.mutate({ name: 'vote', args: { proposalId: p.id, yes: true, forUserId: m.userId } })}>{t('votes.yes')}</Button>
-                        <Button size="sm" variant="ghost" disabled={action.isPending || !navigator.onLine} onClick={() => action.mutate({ name: 'vote', args: { proposalId: p.id, yes: false, forUserId: m.userId } })}>{t('votes.no')}</Button>
+                        <Button size="sm" variant="secondary" disabled={action.isPending || !navigator.onLine} onClick={() => action.mutate({ name: 'vote', args: { proposalId: p.id, yes: true, forUserId: m.userId } }, { onSuccess: () => toast.success(t('toast.voteRecorded')) })}>{t('votes.yes')}</Button>
+                        <Button size="sm" variant="ghost" disabled={action.isPending || !navigator.onLine} onClick={() => action.mutate({ name: 'vote', args: { proposalId: p.id, yes: false, forUserId: m.userId } }, { onSuccess: () => toast.success(t('toast.voteRecorded')) })}>{t('votes.no')}</Button>
                       </span>
                     </div>
                   ))}
@@ -99,7 +100,7 @@ export default function Votes({ groupId, userId }: { groupId: string; userId: st
       </div>
 
       {reg.members.some((m) => m.userId === userId && (m.status === 'ACTIVE' || m.status === 'EXITING')) && (
-        <NewProposal reg={reg} onSubmit={(kind, payload) => action.mutate({ name: 'propose', args: { groupId, kind, payload: JSON.stringify(payload) } })} busy={action.isPending} />
+        <NewProposal reg={reg} onSubmit={(kind, payload) => action.mutate({ name: 'propose', args: { groupId, kind, payload: JSON.stringify(payload) } }, { onSuccess: () => toast.success(t('toast.proposalStarted')) })} busy={action.isPending} />
       )}
 
       <h2 className="font-serif text-2xl">{t('votes.history')}</h2>
@@ -214,7 +215,7 @@ function NewProposal({ reg, onSubmit, busy }: { reg: Register; onSubmit: (kind: 
                   <FieldLabel htmlFor="proposal-frequency">{t('form.frequency')}</FieldLabel>
                   <NativeSelect id="proposal-frequency" name="frequency" defaultValue="" className="w-full">
                     <NativeSelectOption value="">—</NativeSelectOption>
-                    {['WEEKLY', 'FORTNIGHTLY', 'MONTHLY'].map((f) => <NativeSelectOption key={f} value={f}>{t(`freq.${f}`)}</NativeSelectOption>)}
+                    {['DAILY', 'WEEKLY', 'FORTNIGHTLY', 'MONTHLY'].map((f) => <NativeSelectOption key={f} value={f}>{t(`freq.${f}`)}</NativeSelectOption>)}
                   </NativeSelect>
                 </Field>
                 <Field>

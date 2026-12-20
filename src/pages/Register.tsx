@@ -1,17 +1,22 @@
 // The group register: cycle, pot, who owes what, the ledger, and the treasurer's actions (T032, T033).
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog'
+import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '@/components/ui/accordion'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { Empty, EmptyDescription, EmptyHeader } from '@/components/ui/empty'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import { Bars } from '@/components/charts'
-import { BookOpenIcon, ChevronDownIcon, ChevronRightIcon, EllipsisIcon, ImageIcon, Share2Icon, Undo2Icon, WalletIcon } from 'lucide-react'
+import { BookOpenIcon, ChevronRightIcon, EllipsisIcon, ImageIcon, Share2Icon, Undo2Icon, WalletIcon } from 'lucide-react'
+import { toast } from 'sonner'
+import PeriodFilter from '../components/PeriodFilter'
+import { inLedgerKind, inPeriod, LEDGER_KINDS, type LedgerKind, type Period } from '../lib/filters'
 import { Field, FieldGroup, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
-import { useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import { Link } from '@tanstack/react-router'
 import { errorText, queueWrite, receiptUrl, useCall, useRegister, type Proposal, type LedgerRow, type Membership, type Register as Reg } from '../api'
 import { confirm, dismiss, type Op, type OutboxItem } from '../offline/outbox'
@@ -52,6 +57,9 @@ export default function Register({ groupId, userId }: { groupId: string; userId:
   const call = useCall(groupId)
   const [error, setError] = useState<string>()
   const [allPayments, setAllPayments] = useState(false)
+  const [ledgerPeriod, setLedgerPeriod] = useState<Period>('all')
+  const [ledgerMember, setLedgerMember] = useState('all')
+  const [ledgerKind, setLedgerKind] = useState<LedgerKind>('all')
 
   if (!reg) return <p>{loadError ?? t('app.loading')}</p>
   const { group, constitution: c, members, cycles, entries } = reg
@@ -77,6 +85,7 @@ export default function Register({ groupId, userId }: { groupId: string; userId:
     const money = await readMoney(e.currentTarget)
     if (refund) await queue('recordEntry', { type: 'REFUND', userId: m.userId, ...money.args }, money.photo)
     else await queue('recordPayment', { userId: m.userId, ...money.args }, money.photo)
+    toast.success(t('toast.paymentQueued'))
     setPaying(undefined)
   }
 
@@ -88,9 +97,14 @@ export default function Register({ groupId, userId }: { groupId: string; userId:
     }
   }
 
-  // Ledger grouped by payment: one card per payment (its parts) or per single entry.
+  // Ledger grouped by payment: one card per payment (its parts) or per single entry, filtered by period, member and type.
+  const ledgerEntries = entries.filter((e) =>
+    inPeriod(e.recordedAt, ledgerPeriod) &&
+    (ledgerMember === 'all' || e.userId === ledgerMember) &&
+    inLedgerKind(e.type, ledgerKind),
+  )
   const groups = new Map<string, LedgerRow[]>()
-  for (const e of [...entries].sort((a, b) => b.recordedAt.localeCompare(a.recordedAt))) {
+  for (const e of [...ledgerEntries].sort((a, b) => b.recordedAt.localeCompare(a.recordedAt))) {
     const k = e.paymentId ?? e.id
     groups.set(k, [...(groups.get(k) ?? []), e])
   }
@@ -299,54 +313,81 @@ export default function Register({ groupId, userId }: { groupId: string; userId:
         />
       )}
 
-      {ledger.length > 0 && (
-        <section className="flex flex-col gap-2">
-          <h2 className={label}>{t('reg.ledger')}</h2>
-          <Card className="gap-0 py-0">
-            {shown.map(([k, parts]) => {
-              const first = parts[0]
-              if (!first) return null
-              const reversed = isReversed(entries, first.id)
-              const canReverse = treasurer && !reversed && first.type !== 'REVERSAL' && first.type !== 'PAYOUT'
-              return (
-                <div key={k} className="flex items-start gap-2 border-b border-border/60 px-4 py-3 last:border-b-0">
-                  <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-                    <span className="flex items-baseline justify-between gap-2">
-                      <span className={reversed ? 'truncate text-muted-foreground line-through' : 'truncate'}>{name(first.userId)}</span>
-                      <span className={reversed ? 'shrink-0 tabular-nums text-muted-foreground line-through' : 'shrink-0 font-medium tabular-nums'}>{formatMoney(parts.reduce((sum, p) => sum + p.amount, 0))}</span>
-                    </span>
-                    <span className="text-xs text-muted-foreground">
-                      {[
-                        reversed && t('reg.reversed'),
-                        parts.length > 1 ? parts.map((p) => `${t(`type.${p.type}`)} ${formatMoney(p.amount)}`).join(' + ') : t(`type.${first.type}`),
-                        first.paymentMethod && t(`method.${first.paymentMethod}`),
-                        first.transactionId,
-                        formatDate(first.recordedAt),
-                        // ponytail: sync time only when it came in late (offline), else it repeats the recorded time
-                        first.syncedAt && Date.parse(first.syncedAt) - Date.parse(first.recordedAt) > 15 * 60_000 && t('reg.syncedAt', { time: formatDate(first.syncedAt) }),
-                        first.reason,
-                      ].filter(Boolean).join(' · ')}
-                    </span>
-                  </div>
-                  <div className="-my-1.5 -mr-2 flex shrink-0">
-                    {first.receiptKey && (
-                      <Button variant="ghost" size="icon-lg" className="size-10" aria-label={t('reg.receipt')} title={t('reg.receipt')} onClick={() => openReceipt(first.receiptKey!)}><ImageIcon /></Button>
-                    )}
-                    {canReverse && (
-                      <Button variant="ghost" size="icon-lg" className="size-10" aria-label={t('reg.reverse')} title={t('reg.reverse')} onClick={() => {
-                        const reason = prompt(t('reg.reverseReason'))?.trim()
-                        if (reason) void queue('reverseEntry', { targetId: k, reason })
-                      }}><Undo2Icon /></Button>
-                    )}
-                  </div>
+      {entries.length > 0 && (
+        <Accordion className="rounded-xl bg-card ring-1 ring-foreground/10">
+          <AccordionItem value="payments" className="border-b-0">
+            <AccordionTrigger className="px-4 py-3">
+              <span className="flex items-center gap-2">
+                {t('reg.ledger')}
+                <Badge variant="secondary">{ledger.length}</Badge>
+              </span>
+            </AccordionTrigger>
+            <AccordionContent className="px-4">
+              <div className="flex flex-col gap-3">
+                <PeriodFilter value={ledgerPeriod} onChange={(p) => { setLedgerPeriod(p); setAllPayments(false) }} />
+                <div className="flex flex-wrap gap-2">
+                  <NativeSelect size="sm" aria-label={t('filter.member')} value={ledgerMember} onChange={(e) => { setLedgerMember(e.target.value); setAllPayments(false) }} className="w-auto">
+                    <NativeSelectOption value="all">{t('filter.allMembers')}</NativeSelectOption>
+                    {members.map((m) => <NativeSelectOption key={m.userId} value={m.userId}>{m.displayName}</NativeSelectOption>)}
+                  </NativeSelect>
+                  <NativeSelect size="sm" aria-label={t('filter.type')} value={ledgerKind} onChange={(e) => { setLedgerKind(e.target.value as LedgerKind); setAllPayments(false) }} className="w-auto">
+                    {LEDGER_KINDS.map((k) => <NativeSelectOption key={k} value={k}>{t(`filter.kind.${k}`)}</NativeSelectOption>)}
+                  </NativeSelect>
                 </div>
-              )
-            })}
-          </Card>
-          {ledger.length > shown.length && (
-            <Button variant="ghost" className="self-center" onClick={() => setAllPayments(true)}>{t('reg.showAll', { n: ledger.length })}</Button>
-          )}
-        </section>
+                {ledger.length === 0 ? (
+                  <Empty><EmptyHeader><EmptyDescription>{t('savings.noActivity')}</EmptyDescription></EmptyHeader></Empty>
+                ) : (
+                  <>
+                    <Card className="gap-0 py-0">
+                      {shown.map(([k, parts]) => {
+                        const first = parts[0]
+                        if (!first) return null
+                        const reversed = isReversed(entries, first.id)
+                        const canReverse = treasurer && !reversed && first.type !== 'REVERSAL' && first.type !== 'PAYOUT'
+                        return (
+                          <div key={k} className="flex items-start gap-2 border-b border-border/60 px-4 py-3 last:border-b-0">
+                            <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+                              <span className="flex items-baseline justify-between gap-2">
+                                <span className={reversed ? 'truncate text-muted-foreground line-through' : 'truncate'}>{name(first.userId)}</span>
+                                <span className={reversed ? 'shrink-0 tabular-nums text-muted-foreground line-through' : 'shrink-0 font-medium tabular-nums'}>{formatMoney(parts.reduce((sum, p) => sum + p.amount, 0))}</span>
+                              </span>
+                              <span className="text-xs text-muted-foreground">
+                                {[
+                                  reversed && t('reg.reversed'),
+                                  parts.length > 1 ? parts.map((p) => `${t(`type.${p.type}`)} ${formatMoney(p.amount)}`).join(' + ') : t(`type.${first.type}`),
+                                  first.paymentMethod && t(`method.${first.paymentMethod}`),
+                                  first.transactionId,
+                                  formatDate(first.recordedAt),
+                                  // ponytail: sync time only when it came in late (offline), else it repeats the recorded time
+                                  first.syncedAt && Date.parse(first.syncedAt) - Date.parse(first.recordedAt) > 15 * 60_000 && t('reg.syncedAt', { time: formatDate(first.syncedAt) }),
+                                  first.reason,
+                                ].filter(Boolean).join(' · ')}
+                              </span>
+                            </div>
+                            <div className="-my-1.5 -mr-2 flex shrink-0">
+                              {first.receiptKey && (
+                                <Button variant="ghost" size="icon-lg" className="size-10" aria-label={t('reg.receipt')} title={t('reg.receipt')} onClick={() => openReceipt(first.receiptKey!)}><ImageIcon /></Button>
+                              )}
+                              {canReverse && (
+                                <Button variant="ghost" size="icon-lg" className="size-10" aria-label={t('reg.reverse')} title={t('reg.reverse')} onClick={() => {
+                                  const reason = prompt(t('reg.reverseReason'))?.trim()
+                                  if (reason) { void queue('reverseEntry', { targetId: k, reason }); toast.success(t('toast.saved')) }
+                                }}><Undo2Icon /></Button>
+                              )}
+                            </div>
+                          </div>
+                        )
+                      })}
+                    </Card>
+                    {ledger.length > shown.length && (
+                      <Button variant="ghost" className="self-center" onClick={() => setAllPayments(true)}>{t('reg.showAll', { n: ledger.length })}</Button>
+                    )}
+                  </>
+                )}
+              </div>
+            </AccordionContent>
+          </AccordionItem>
+        </Accordion>
       )}
       <AlertDialog open={!!readmitting} onOpenChange={(open) => { if (!open) setReadmitting(null) }}>
         <AlertDialogContent>
@@ -360,7 +401,7 @@ export default function Register({ groupId, userId }: { groupId: string; userId:
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>{t('form.cancel')}</AlertDialogCancel>
-            <AlertDialogAction onClick={() => { if (readmitting) call.mutate({ name: 'readmitMember', args: { groupId, userId: readmitting.userId } }); setReadmitting(null) }}>{t('reg.readmit')}</AlertDialogAction>
+            <AlertDialogAction onClick={() => { if (readmitting) call.mutate({ name: 'readmitMember', args: { groupId, userId: readmitting.userId } }, { onSuccess: () => toast.success(t('toast.saved')) }); setReadmitting(null) }}>{t('reg.readmit')}</AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
@@ -378,7 +419,7 @@ export default function Register({ groupId, userId }: { groupId: string; userId:
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>{t('form.cancel')}</AlertDialogCancel>
-            <AlertDialogAction onClick={() => { if (leaving) void queue('exitMember', { userId: leaving.userId }); setLeaving(null) }}>{t('form.yes')}</AlertDialogAction>
+            <AlertDialogAction onClick={() => { if (leaving) { void queue('exitMember', { userId: leaving.userId }); toast.success(t('toast.saved')) } setLeaving(null) }}>{t('form.yes')}</AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
@@ -481,26 +522,31 @@ function Standing({ groupId, row }: { groupId: string; row: Row }) {
 /** How to pay the group, as the treasurer wrote it; open by default while you owe. */
 function HowToPay({ groupId, text, open, treasurer }: { groupId: string; text: string | null; open: boolean; treasurer: boolean }) {
   const [copied, setCopied] = useState(false)
+  const [value, setValue] = useState<string[]>(open ? ['how'] : [])
+  useEffect(() => { if (open) setValue(['how']) }, [open])
   if (!text) {
     return treasurer ? (
       <Link to="/g/$groupId/settings" params={{ groupId }} className="text-sm text-primary">{t('pay.howAdd')} →</Link>
     ) : null
   }
   return (
-    <details open={open} className="group/how rounded-xl bg-card text-sm ring-1 ring-foreground/10">
-      <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 px-4 py-2 [&::-webkit-details-marker]:hidden">
-        <span className="inline-flex items-center gap-2 text-xs tracking-wide uppercase"><WalletIcon className="size-4 text-primary" />{t('pay.howTitle')}</span>
-        <ChevronDownIcon className="size-4 text-muted-foreground transition-transform duration-200 group-open/how:rotate-180" />
-      </summary>
-      <div className="flex flex-col gap-2 px-4 pb-4">
-        <p className="whitespace-pre-line">{text}</p>
-        {navigator.clipboard && (
-          <Button variant="secondary" size="sm" className="self-start" onClick={() => navigator.clipboard.writeText(text).then(() => setCopied(true))}>
-            {copied ? t('rules.copied') : t('rules.copy')}
-          </Button>
-        )}
-      </div>
-    </details>
+    <Accordion value={value} onValueChange={setValue} className="rounded-xl bg-card text-sm ring-1 ring-foreground/10">
+      <AccordionItem value="how" className="border-b-0">
+        <AccordionTrigger className="min-h-11 px-4 py-2">
+          <span className="inline-flex items-center gap-2 text-xs tracking-wide uppercase"><WalletIcon className="size-4 text-primary" />{t('pay.howTitle')}</span>
+        </AccordionTrigger>
+        <AccordionContent className="px-4 pb-4">
+          <div className="flex flex-col gap-2">
+            <p className="whitespace-pre-line">{text}</p>
+            {navigator.clipboard && (
+              <Button variant="secondary" size="sm" className="self-start" onClick={() => navigator.clipboard.writeText(text).then(() => { setCopied(true); toast.success(t('rules.copied')) })}>
+                {copied ? t('rules.copied') : t('rules.copy')}
+              </Button>
+            )}
+          </div>
+        </AccordionContent>
+      </AccordionItem>
+    </Accordion>
   )
 }
 
@@ -516,7 +562,7 @@ function Payout({ groupId, cycle, canPayOut, potNow, offset, recipient, shortVot
     return (
       <Card>
         <CardContent>
-          <form onSubmit={async (e) => { e.preventDefault(); await onPay(await readMoney(e.currentTarget), canPayOut ? undefined : shortVote!.id) }}>
+          <form onSubmit={async (e) => { e.preventDefault(); await onPay(await readMoney(e.currentTarget), canPayOut ? undefined : shortVote!.id); toast.success(t('toast.paymentQueued')) }}>
             <FieldGroup>
               <p className="font-serif text-xl">{t('reg.payoutTo', { name: recipient })}</p>
               <MoneyFields id="payout" />

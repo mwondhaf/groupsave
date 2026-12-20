@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  allocatePayment, approvalsCount, checkRecordedAt, cyclesWithoutPayoutTo, decide, drawOrder, eligibleAt, isYearOld,
+  allocatePayment, approvalsCount, checkRecordedAt, cycleDates, cyclesWithoutPayoutTo, decide, drawOrder, eligibleAt, isYearOld,
   proposalError, proposalUsed, shortfall, utLockReason, votesNeeded, withdrawalApproved, exitStatus, fineId, fineToReverse, groupHasRoom,
   investedThisCycle, lateMembers, live, nextRecipient, normaliseTxnId, owes, ownPaidThisCycle,
   paidThisCycle, payoutAllowed, possibleCashDuplicate, pot, refundDue, roleChangeError, RuleError,
@@ -417,6 +417,15 @@ describe('savings and loans', () => {
     ])
     expect(partial.unseized).toBe(0)
     expect(defaultSeizures(l, seconders, 20_000).seizures).toEqual([{ userId: 'a', amount: 10_000 }, { userId: 'b', amount: 3_333 }, { userId: 'c', amount: 6_667 }])
+  })
+})
+
+describe('cycle dates and frequencies', () => {
+  it('supports daily deposits: a one-day cycle with a same-day or next-day deadline', () => {
+    const start = new Date('2027-01-01T08:00:00.000Z')
+    expect(cycleDates(start, 'DAILY', 0)).toEqual({ deadline: start.toISOString(), nextStart: '2027-01-02T08:00:00.000Z' })
+    expect(cycleDates(start, 'DAILY', 7).deadline).toBe('2027-01-02T08:00:00.000Z')
+    expect(proposalError('RULE_CHANGE', { frequency: 'DAILY' }, members)).toBeNull()
   })
 })
 

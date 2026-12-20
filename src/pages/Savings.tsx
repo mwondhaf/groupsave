@@ -1,5 +1,6 @@
 // Savings deposits and loans from the savings pool: deposits earn interest shares, loans need a float and seconders.
 import { Alert, AlertDescription } from '@/components/ui/alert'
+import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '@/components/ui/accordion'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -9,16 +10,17 @@ import { Field, FieldGroup, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { useState, type FormEvent } from 'react'
+import { toast } from 'sonner'
 import { errorText, queueWrite, useCall, useRegister, type Loan } from '../api'
 import { formatDate, formatDay, formatMoney, t } from '../i18n'
 import { resizeImage } from '../lib/resizeImage'
+import PeriodFilter from '../components/PeriodFilter'
+import { ACTIVITY_KINDS, inActivityKind, inPeriod, type ActivityKind, type Period } from '../lib/filters'
 import {
   freeSavings, loanFloat, loanInterestTotal, loanOverdue, loanSecondersNeeded, loanTotals,
   METHODS, savingsBalance, savingsPool, txnRequired,
 } from '../server/rules'
 import GroupNav from './GroupNav'
-
-const ACTIVITY = ['SAVINGS_DEPOSIT', 'SAVINGS_WITHDRAWAL', 'SAVINGS_INTEREST', 'SAVINGS_SEIZED', 'LOAN_DISBURSED', 'LOAN_PRINCIPAL', 'LOAN_INTEREST']
 
 const rateText = (bp: number) => `${(bp / 100).toLocaleString('en-UG', { maximumFractionDigits: 2 })}%`
 
@@ -34,6 +36,8 @@ export default function Savings({ groupId, userId, openDeposit = false }: { grou
   const [interestOnly, setInterestOnly] = useState(false)
   const [pledges, setPledges] = useState<Record<string, string>>({})
   const [payInterestOnly, setPayInterestOnly] = useState(true)
+  const [activityPeriod, setActivityPeriod] = useState<Period>('all')
+  const [activityKind, setActivityKind] = useState<ActivityKind>('all')
   const [error, setError] = useState<string>()
 
   if (!reg) return <p>{loadError ?? t('app.loading')}</p>
@@ -49,7 +53,9 @@ export default function Savings({ groupId, userId, openDeposit = false }: { grou
   const outstandingTotal = activeLoans.reduce((s, l) => s + loanTotals(l, entries).outstanding, 0)
   const myBalance = savingsBalance(entries, userId)
   const myFree = freeSavings(entries, loans, loanSeconders, userId)
-  const activity = [...entries].filter((e) => ACTIVITY.includes(e.type)).sort((a, b) => b.recordedAt.localeCompare(a.recordedAt)).slice(0, 30)
+  const activity = [...entries]
+    .filter((e) => inPeriod(e.recordedAt, activityPeriod) && inActivityKind(e.type, activityKind))
+    .sort((a, b) => b.recordedAt.localeCompare(a.recordedAt)).slice(0, 50)
   const secondersOf = (loanId: string) => loanSeconders.filter((s) => s.loanId === loanId)
   const pending = loans.filter((l) => l.status === 'PENDING' || l.status === 'APPROVED')
   const past = loans.filter((l) => l.status === 'CLOSED' || l.status === 'DEFAULTED' || l.status === 'REJECTED')
@@ -72,6 +78,7 @@ export default function Savings({ groupId, userId, openDeposit = false }: { grou
       paymentMethod: String(f.get('method') ?? 'CASH'),
       transactionId: String(f.get('txn') ?? '').trim() || undefined,
     }, photo)
+    toast.success(t('toast.paymentQueued'))
     setOpenForm(undefined)
   }
 
@@ -87,6 +94,7 @@ export default function Savings({ groupId, userId, openDeposit = false }: { grou
     }
     if (op === 'disburseLoan') await queueWrite(groupId, 'disburseLoan', { loanId, ...money }, photo)
     else await queueWrite(groupId, 'recordLoanPayment', { loanId, amount: Number(f.get('amount')), interestOnly: interestOnlyPayment, ...money }, photo)
+    toast.success(t('toast.paymentQueued'))
     setOpenForm(undefined)
   }
 
@@ -94,6 +102,7 @@ export default function Savings({ groupId, userId, openDeposit = false }: { grou
     if (!confirm(t('loan.defaultConfirm'))) return
     setError(undefined)
     await queueWrite(groupId, 'defaultLoan', { loanId: loan.id })
+    toast.success(t('toast.defaultMarked'))
   }
 
   function submitRequest(e: FormEvent<HTMLFormElement>) {
@@ -115,13 +124,16 @@ export default function Savings({ groupId, userId, openDeposit = false }: { grou
           seconders: chosen,
         },
       },
-      { onSuccess: () => { setAmount(''); setPledges({}); setInterestOnly(false) } },
+      { onSuccess: () => { setAmount(''); setPledges({}); setInterestOnly(false); toast.success(t('toast.loanRequested')) } },
     )
   }
 
   function answer(loanId: string, seconderId: string | undefined, approve: boolean) {
     setError(undefined)
-    action.mutate({ name: 'answerLoanSeconder', args: { groupId, loanId, ...(seconderId ? { userId: seconderId } : {}), approve } })
+    action.mutate(
+      { name: 'answerLoanSeconder', args: { groupId, loanId, ...(seconderId ? { userId: seconderId } : {}), approve } },
+      { onSuccess: () => toast.success(t(approve ? 'toast.loanSeconded' : 'toast.loanDeclined')) },
+    )
   }
 
   return (
@@ -387,46 +399,64 @@ export default function Savings({ groupId, userId, openDeposit = false }: { grou
       </section>
 
       {past.length > 0 && (
-        <section className="flex flex-col gap-2">
-          <h2 className="font-serif text-2xl">{t('loan.history')}</h2>
-          {past.map((loan) => {
-            const totals = loanTotals(loan, entries)
-            return (
-              <Card key={loan.id}><CardContent className="flex flex-col gap-1">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="font-serif">{t('loan.loanFor', { name: name(loan.borrowerUserId) })}</span>
-                  <Badge variant="outline">{t(`loan.status.${loan.status}`)}</Badge>
-                </div>
-                <p className="text-xs text-muted-foreground">
-                  {formatMoney(loan.principal)} · {t('loan.months', { n: loan.termMonths })} · {t('loan.interestIs', { amount: formatMoney(totals.interest) })}
-                  {loan.closedAt ? ` · ${formatDate(loan.closedAt)}` : ''}
-                </p>
-              </CardContent></Card>
-            )
-          })}
-        </section>
+        <Accordion className="rounded-xl bg-card ring-1 ring-foreground/10">
+          <AccordionItem value="past" className="border-b-0">
+            <AccordionTrigger className="px-4 py-3">{t('loan.history')}</AccordionTrigger>
+            <AccordionContent className="flex flex-col gap-2 px-4">
+              {past.map((loan) => {
+                const totals = loanTotals(loan, entries)
+                return (
+                  <Card key={loan.id}><CardContent className="flex flex-col gap-1">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-serif">{t('loan.loanFor', { name: name(loan.borrowerUserId) })}</span>
+                      <Badge variant="outline">{t(`loan.status.${loan.status}`)}</Badge>
+                    </div>
+                    <p className="text-xs text-muted-foreground">
+                      {formatMoney(loan.principal)} · {t('loan.months', { n: loan.termMonths })} · {t('loan.interestIs', { amount: formatMoney(totals.interest) })}
+                      {loan.closedAt ? ` · ${formatDate(loan.closedAt)}` : ''}
+                    </p>
+                  </CardContent></Card>
+                )
+              })}
+            </AccordionContent>
+          </AccordionItem>
+        </Accordion>
       )}
 
-      <section className="flex flex-col gap-2">
-        <h2 className="font-serif text-2xl">{t('savings.activity')}</h2>
-        {activity.length === 0 && <Empty><EmptyHeader><EmptyDescription>{t('savings.noActivity')}</EmptyDescription></EmptyHeader></Empty>}
-        <Card className="gap-0 py-0">
-          {activity.map((e) => {
-            const out = e.type === 'SAVINGS_WITHDRAWAL' || e.type === 'SAVINGS_SEIZED' || e.type === 'LOAN_DISBURSED'
-            return (
-              <div key={e.id} className="flex items-start justify-between gap-2 border-b border-border/60 px-4 py-3 last:border-b-0">
-                <div className="flex min-w-0 flex-col gap-0.5">
-                  <span className="truncate font-serif">{t(`type.${e.type}`)}{e.userId ? ` · ${name(e.userId)}` : ''}</span>
-                  <span className="text-xs text-muted-foreground">
-                    {[formatDate(e.recordedAt), e.paymentMethod && t(`method.${e.paymentMethod}`), e.transactionId, e.reason].filter(Boolean).join(' · ')}
-                  </span>
-                </div>
-                <strong className={out ? 'shrink-0 tabular-nums text-destructive' : 'shrink-0 tabular-nums'}>{out ? '−' : '+'}{formatMoney(e.amount)}</strong>
-              </div>
-            )
-          })}
-        </Card>
-      </section>
+      <Accordion className="rounded-xl bg-card ring-1 ring-foreground/10">
+        <AccordionItem value="activity" className="border-b-0">
+          <AccordionTrigger className="px-4 py-3">{t('savings.activity')}</AccordionTrigger>
+          <AccordionContent className="px-4">
+            <div className="flex flex-col gap-3">
+              <PeriodFilter value={activityPeriod} onChange={setActivityPeriod} />
+              <NativeSelect size="sm" aria-label={t('filter.type')} value={activityKind} onChange={(e) => setActivityKind(e.target.value as ActivityKind)} className="w-auto self-start">
+                <NativeSelectOption value="all">{t('filter.kind.all')}</NativeSelectOption>
+                {ACTIVITY_KINDS.filter((k) => k !== 'all').map((k) => <NativeSelectOption key={k} value={k}>{t(`filter.activity.${k}`)}</NativeSelectOption>)}
+              </NativeSelect>
+              {activity.length === 0 ? (
+                <Empty><EmptyHeader><EmptyDescription>{t('savings.noActivity')}</EmptyDescription></EmptyHeader></Empty>
+              ) : (
+                <Card className="gap-0 py-0">
+                  {activity.map((e) => {
+                    const out = e.type === 'SAVINGS_WITHDRAWAL' || e.type === 'SAVINGS_SEIZED' || e.type === 'LOAN_DISBURSED'
+                    return (
+                      <div key={e.id} className="flex items-start justify-between gap-2 border-b border-border/60 px-4 py-3 last:border-b-0">
+                        <div className="flex min-w-0 flex-col gap-0.5">
+                          <span className="truncate font-serif">{t(`type.${e.type}`)}{e.userId ? ` · ${name(e.userId)}` : ''}</span>
+                          <span className="text-xs text-muted-foreground">
+                            {[formatDate(e.recordedAt), e.paymentMethod && t(`method.${e.paymentMethod}`), e.transactionId, e.reason].filter(Boolean).join(' · ')}
+                          </span>
+                        </div>
+                        <strong className={out ? 'shrink-0 tabular-nums text-destructive' : 'shrink-0 tabular-nums'}>{out ? '−' : '+'}{formatMoney(e.amount)}</strong>
+                      </div>
+                    )
+                  })}
+                </Card>
+              )}
+            </div>
+          </AccordionContent>
+        </AccordionItem>
+      </Accordion>
     </main>
   )
 }

@@ -8,6 +8,7 @@ import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { Textarea } from '@/components/ui/textarea'
 import { Link } from '@tanstack/react-router'
 import { useState, type FormEvent } from 'react'
+import { toast } from 'sonner'
 import { errorText, useCall, useRegister, type Register } from '../api'
 import { shareToWhatsApp } from '../lib/share'
 import { hasStarted } from '../server/rules'
@@ -23,12 +24,6 @@ export default function Settings({ groupId, userId }: { groupId: string; userId:
   const action = useCall(groupId)
   const [link, setLink] = useState<string>()
   const [copied, setCopied] = useState(false)
-  const [saved, setSaved] = useState(false)
-  const [nameSaved, setNameSaved] = useState(false)
-  const [currencySaved, setCurrencySaved] = useState(false)
-  const [rulesSaved, setRulesSaved] = useState(false)
-  const [rulesProposed, setRulesProposed] = useState(false)
-  const [guideSaved, setGuideSaved] = useState(false)
   const [guideText, setGuideText] = useState<string>()
   const [editing, setEditing] = useState<string>() // member whose name/phone form is open
 
@@ -50,19 +45,17 @@ export default function Settings({ groupId, userId }: { groupId: string; userId:
   function saveName(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
     const name = String(new FormData(e.currentTarget).get('name') ?? '').trim()
-    action.mutate({ name: 'setGroupName', args: { groupId, name } }, { onSuccess: () => setNameSaved(true) })
+    action.mutate({ name: 'setGroupName', args: { groupId, name } }, { onSuccess: () => toast.success(t('settings.nameSaved')) })
   }
 
   function saveCurrency(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
     const currency = String(new FormData(e.currentTarget).get('currency') ?? '')
-    action.mutate({ name: 'setCurrency', args: { groupId, currency } }, { onSuccess: () => setCurrencySaved(true) })
+    action.mutate({ name: 'setCurrency', args: { groupId, currency } }, { onSuccess: () => toast.success(t('settings.currencySaved')) })
   }
 
   function saveRules(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
-    setRulesSaved(false)
-    setRulesProposed(false)
     const f = new FormData(e.currentTarget)
     const values = {
       contributionAmount: Number(f.get('contributionAmount')),
@@ -74,7 +67,7 @@ export default function Settings({ groupId, userId }: { groupId: string; userId:
       exitRules: String(f.get('exitRules') ?? '').trim(),
     }
     if (!started) {
-      action.mutate({ name: 'updateRules', args: { groupId, ...values } }, { onSuccess: () => setRulesSaved(true) })
+      action.mutate({ name: 'updateRules', args: { groupId, ...values } }, { onSuccess: () => toast.success(t('settings.rulesSaved')) })
       return
     }
     const changes: Record<string, unknown> = {}
@@ -89,7 +82,7 @@ export default function Settings({ groupId, userId }: { groupId: string; userId:
     if (confirm(t('settings.rulesVoteConfirm'))) {
       action.mutate(
         { name: 'propose', args: { groupId, kind: 'RULE_CHANGE', payload: JSON.stringify(changes) } },
-        { onSuccess: () => setRulesProposed(true) },
+        { onSuccess: () => toast.success(t('settings.rulesProposed')) },
       )
     }
   }
@@ -97,11 +90,11 @@ export default function Settings({ groupId, userId }: { groupId: string; userId:
   function saveInstructions(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
     const text = String(new FormData(e.currentTarget).get('instructions') ?? '')
-    action.mutate({ name: 'setPaymentInstructions', args: { groupId, text } }, { onSuccess: () => setSaved(true) })
+    action.mutate({ name: 'setPaymentInstructions', args: { groupId, text } }, { onSuccess: () => toast.success(t('settings.saved')) })
   }
 
   function saveGuide(text: string) {
-    action.mutate({ name: 'setGuide', args: { groupId, text } }, { onSuccess: () => setGuideSaved(true) })
+    action.mutate({ name: 'setGuide', args: { groupId, text } }, { onSuccess: () => toast.success(t('settings.guideSaved')) })
   }
 
   function addMember(e: FormEvent<HTMLFormElement>) {
@@ -110,7 +103,7 @@ export default function Settings({ groupId, userId }: { groupId: string; userId:
     const f = new FormData(form)
     action.mutate(
       { name: 'addMember', args: { groupId, displayName: String(f.get('displayName') ?? ''), phone: String(f.get('phone') ?? '') } },
-      { onSuccess: () => form.reset() },
+      { onSuccess: () => { form.reset(); toast.success(t('toast.memberAdded')) } },
     )
   }
 
@@ -120,7 +113,7 @@ export default function Settings({ groupId, userId }: { groupId: string; userId:
     const email = String(f.get('email') ?? '').trim().toLowerCase()
     action.mutate(
       { name: 'inviteMember', args: { groupId, role: String(f.get('role')), email: email || undefined } },
-      { onSuccess: (r) => { setLink(`${location.origin}${r.link}`); setCopied(false) } },
+      { onSuccess: (r) => { setLink(`${location.origin}${r.link}`); setCopied(false); toast.success(t('toast.inviteReady')) } },
     )
   }
 
@@ -140,11 +133,10 @@ export default function Settings({ groupId, userId }: { groupId: string; userId:
             <FieldGroup>
               <Field>
                 <FieldLabel htmlFor="group-name">{t('form.groupName')}</FieldLabel>
-                <Input id="group-name" name="name" required maxLength={80} defaultValue={group.name} onChange={() => setNameSaved(false)} />
+                <Input id="group-name" name="name" required maxLength={80} defaultValue={group.name} />
               </Field>
               <div className="flex items-center gap-3">
                 <Button type="submit" disabled={action.isPending}>{t('settings.saveName')}</Button>
-                {nameSaved && <span className="text-sm text-muted-foreground" role="status">{t('settings.nameSaved')}</span>}
               </div>
             </FieldGroup>
           </form>
@@ -161,13 +153,12 @@ export default function Settings({ groupId, userId }: { groupId: string; userId:
             <FieldGroup>
               <Field>
                 <FieldLabel htmlFor="settings-currency">{t('form.currency')}</FieldLabel>
-                <NativeSelect id="settings-currency" name="currency" className="w-full" defaultValue={group.currency} disabled={entries.length > 0} onChange={() => setCurrencySaved(false)}>
+                <NativeSelect id="settings-currency" name="currency" className="w-full" defaultValue={group.currency} disabled={entries.length > 0}>
                   {CURRENCIES.map((x) => <NativeSelectOption key={x} value={x}>{x}</NativeSelectOption>)}
                 </NativeSelect>
               </Field>
               <div className="flex items-center gap-3">
                 <Button type="submit" disabled={action.isPending || entries.length > 0}>{t('settings.saveCurrency')}</Button>
-                {currencySaved && <span className="text-sm text-muted-foreground" role="status">{t('settings.currencySaved')}</span>}
               </div>
             </FieldGroup>
           </form>
@@ -189,7 +180,7 @@ export default function Settings({ groupId, userId }: { groupId: string; userId:
               <Field>
                 <FieldLabel htmlFor="rule-frequency">{t('form.frequency')}</FieldLabel>
                 <NativeSelect id="rule-frequency" name="frequency" className="w-full" defaultValue={c.frequency}>
-                  {['WEEKLY', 'FORTNIGHTLY', 'MONTHLY'].map((x) => <NativeSelectOption key={x} value={x}>{t(`freq.${x}`)}</NativeSelectOption>)}
+                  {['DAILY', 'WEEKLY', 'FORTNIGHTLY', 'MONTHLY'].map((x) => <NativeSelectOption key={x} value={x}>{t(`freq.${x}`)}</NativeSelectOption>)}
                 </NativeSelect>
               </Field>
               <Field>
@@ -215,8 +206,6 @@ export default function Settings({ groupId, userId }: { groupId: string; userId:
               </Field>
               <div className="flex flex-wrap items-center gap-3">
                 <Button type="submit" disabled={action.isPending || !navigator.onLine}>{started ? t('settings.proposeRules') : t('settings.saveRules')}</Button>
-                {rulesSaved && <span className="text-sm text-muted-foreground" role="status">{t('settings.rulesSaved')}</span>}
-                {rulesProposed && <span className="text-sm text-muted-foreground" role="status">{t('settings.rulesProposed')}</span>}
               </div>
             </FieldGroup>
           </form>
@@ -240,12 +229,10 @@ export default function Settings({ groupId, userId }: { groupId: string; userId:
                   maxLength={1000}
                   defaultValue={group.paymentInstructions ?? ''}
                   placeholder={t('settings.howPlaceholder')}
-                  onChange={() => setSaved(false)}
                 />
               </Field>
               <div className="flex items-center gap-3">
                 <Button type="submit" disabled={action.isPending}>{t('form.save')}</Button>
-                {saved && <span className="text-sm text-muted-foreground" role="status">{t('settings.saved')}</span>}
               </div>
             </FieldGroup>
           </form>
@@ -264,14 +251,13 @@ export default function Settings({ groupId, userId }: { groupId: string; userId:
             maxLength={20000}
             className="font-mono text-xs"
             value={guideValue}
-            onChange={(e) => { setGuideText(e.target.value); setGuideSaved(false) }}
+            onChange={(e) => { setGuideText(e.target.value) }}
           />
           <div className="flex flex-wrap items-center gap-2">
             <Button disabled={action.isPending} onClick={() => saveGuide(guideValue === STANDARD_GUIDE ? '' : guideValue)}>{t('settings.saveGuide')}</Button>
             <Link to="/guide/$groupId" params={{ groupId }} className={buttonVariants({ variant: 'secondary' })}>{t('settings.guideOpen')}</Link>
             <Button variant="ghost" onClick={() => void shareToWhatsApp(t('settings.guideMessage', { group: group.name, link: guideUrl }))}>{t('settings.sendWhatsApp')}</Button>
             {group.guide && <Button variant="ghost" disabled={action.isPending} onClick={() => { setGuideText(STANDARD_GUIDE); saveGuide('') }}>{t('settings.guideReset')}</Button>}
-            {guideSaved && <span className="text-sm text-muted-foreground" role="status">{t('settings.guideSaved')}</span>}
           </div>
         </CardContent>
       </Card>
@@ -361,10 +347,10 @@ export default function Settings({ groupId, userId }: { groupId: string; userId:
                   <NativeSelect size="sm" aria-label={t('settings.roleFor', { name: m.displayName })} value={m.role} disabled={action.isPending} onChange={(e) => {
                     const role = e.target.value
                     if (role === m.role) return
-                    if (!started) return action.mutate({ name: 'assignRole', args: { groupId, userId: m.userId, role } })
+                    if (!started) return action.mutate({ name: 'assignRole', args: { groupId, userId: m.userId, role } }, { onSuccess: () => toast.success(t('toast.saved')) })
                     // After the start a role changes by members' vote (FR-010a).
                     if (confirm(t('settings.roleVoteConfirm', { name: m.displayName, role: t(`role.${role}`) }))) {
-                      action.mutate({ name: 'propose', args: { groupId, kind: 'ROLE_CHANGE', payload: JSON.stringify({ userId: m.userId, role }) } })
+                      action.mutate({ name: 'propose', args: { groupId, kind: 'ROLE_CHANGE', payload: JSON.stringify({ userId: m.userId, role }) } }, { onSuccess: () => toast.success(t('toast.proposalStarted')) })
                     } else {
                       e.target.value = m.role
                     }
@@ -377,7 +363,7 @@ export default function Settings({ groupId, userId }: { groupId: string; userId:
                 <form onSubmit={(e) => {
                   e.preventDefault()
                   const f = new FormData(e.currentTarget)
-                  action.mutate({ name: 'updateMember', args: { groupId, userId: m.userId, displayName: String(f.get('displayName') ?? ''), phone: String(f.get('phone') ?? '') } }, { onSuccess: () => setEditing(undefined) })
+                  action.mutate({ name: 'updateMember', args: { groupId, userId: m.userId, displayName: String(f.get('displayName') ?? ''), phone: String(f.get('phone') ?? '') } }, { onSuccess: () => { setEditing(undefined); toast.success(t('toast.saved')) } })
                 }}>
                   <FieldGroup className="gap-3">
                     <Field>
@@ -400,7 +386,7 @@ export default function Settings({ groupId, userId }: { groupId: string; userId:
         })}
       </Card>
 
-      {group.currentCycle && <PayoutOrder groupId={groupId} reg={reg} busy={action.isPending} onSwap={(a, b) => action.mutate({ name: 'swapTurns', args: { groupId, a, b } })} />}
+      {group.currentCycle && <PayoutOrder groupId={groupId} reg={reg} busy={action.isPending} onSwap={(a, b) => action.mutate({ name: 'swapTurns', args: { groupId, a, b } }, { onSuccess: () => toast.success(t('toast.saved')) })} />}
 
       {betweenRounds && (
         <Card>
@@ -409,8 +395,8 @@ export default function Settings({ groupId, userId }: { groupId: string; userId:
             <CardDescription>{t('settings.nextRoundHint', { n: group.rotationsCompleted })}</CardDescription>
           </CardHeader>
           <CardContent className="flex flex-wrap gap-2">
-            <Button disabled={action.isPending} onClick={() => action.mutate({ name: 'startNextRound', args: { groupId, redraw: false } })}>{t('settings.sameOrder')}</Button>
-            <Button variant="secondary" disabled={action.isPending} onClick={() => action.mutate({ name: 'startNextRound', args: { groupId, redraw: true } })}>{t('settings.redraw')}</Button>
+            <Button disabled={action.isPending} onClick={() => action.mutate({ name: 'startNextRound', args: { groupId, redraw: false } }, { onSuccess: () => toast.success(t('toast.nextRoundStarted')) })}>{t('settings.sameOrder')}</Button>
+            <Button variant="secondary" disabled={action.isPending} onClick={() => action.mutate({ name: 'startNextRound', args: { groupId, redraw: true } }, { onSuccess: () => toast.success(t('toast.nextRoundStarted')) })}>{t('settings.redraw')}</Button>
           </CardContent>
         </Card>
       )}
@@ -422,7 +408,7 @@ export default function Settings({ groupId, userId }: { groupId: string; userId:
         </CardHeader>
         <CardContent className="flex flex-wrap gap-2">
           {!started && (
-            <Button disabled={action.isPending} onClick={() => action.mutate({ name: 'drawPayoutOrder', args: { groupId } })}>{t('rules.draw')}</Button>
+            <Button disabled={action.isPending} onClick={() => action.mutate({ name: 'drawPayoutOrder', args: { groupId } }, { onSuccess: () => toast.success(t('toast.saved')) })}>{t('rules.draw')}</Button>
           )}
           <Link to="/g/$groupId/rules" params={{ groupId }} className={buttonVariants({ variant: 'secondary' })}>{t('settings.viewRules')}</Link>
           {started && <Link to="/g/$groupId/votes" params={{ groupId }} className={buttonVariants({ variant: 'secondary' })}>{t('rules.propose')}</Link>}
@@ -450,7 +436,7 @@ function PayoutOrder({ reg, busy, onSwap }: { groupId: string; reg: Register; bu
         <CardDescription>{t('settings.swapHint')}</CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
-        <ol className="flex flex-col gap-1">
+        <ol aria-label={t('rules.payoutOrder')} className="flex flex-col gap-1">
           {order.map((u, i) => (
             <li key={u} className="flex items-center justify-between gap-2 text-sm">
               <span className={collected.has(u) ? 'text-muted-foreground line-through' : undefined}>{i + 1}. {name(u)}</span>
