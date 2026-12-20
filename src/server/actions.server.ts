@@ -126,6 +126,31 @@ function parsePayload(v: unknown): Record<string, unknown> {
   return { ...(p as Record<string, unknown>) }
 }
 
+/**
+ * How a new member joins. Before any payout in the current rotation they wait for the next one;
+ * after a payout they join now, pay from the open cycle, and take a turn at the end of the order.
+ */
+async function joinPlan(group: Group, userId: string) {
+  if (!group.currentCycle) return { status: 'ACTIVE' as const, joinedCycle: null as number | null, order: null as string[] | null, latest: null as Omit<Constitution, 'createdAt'> | null }
+  const cycles = await loadCycles(group.groupId)
+  const afterPayout = cycles.some((c) => c.rotation === group.rotation && c.status === 'COMPLETE')
+  if (!afterPayout) return { status: 'WAITING' as const, joinedCycle: null as number | null, order: null as string[] | null, latest: null as Omit<Constitution, 'createdAt'> | null }
+  const { createdAt: _c, ...latest } = await latestConstitution(group.groupId)
+  const order = (latest.payoutOrder ?? []).filter(Boolean) as string[]
+  if (!order.includes(userId)) order.push(userId)
+  return { status: 'ACTIVE' as const, joinedCycle: group.currentCycle as number | null, order, latest }
+}
+
+function applyJoinPlan(tx: Tx, group: Group, plan: Awaited<ReturnType<typeof joinPlan>>) {
+  if (!plan.order || !plan.latest || !group.currentCycle) return
+  const latest = plan.latest
+  const pending = latest.version !== group.constitutionVersion // a rule change waits for the next cycle: keep its start
+  const version = latest.version + 1
+  tx.insert('constitution_version', { ...latest, version, payoutOrder: plan.order, effectiveFromCycle: pending ? latest.effectiveFromCycle : group.currentCycle })
+  if (!pending) tx.update('savings_group', { groupId: group.groupId }, { constitutionVersion: version })
+  for (const [i, id] of plan.order.entries()) tx.update('membership', { groupId: group.groupId, userId: id }, { payoutPosition: i + 1 })
+}
+
 // ---------- actions ----------
 
 type Action = (a: Args, caller: Caller) => Promise<unknown>
@@ -239,9 +264,13 @@ export const actions = {
       const at = now().toISOString()
       // ponytail: an account no one can sign in to (.invalid never receives mail); linking it to a real email later is not built yet.
       tx.raw('INSERT INTO "user" (id, name, email, emailVerified, createdAt, updatedAt) VALUES (?, ?, ?, 0, ?, ?)', userId, displayName, `${userId}@no-app.invalid`, at, at)
-      const status = group.currentCycle ? 'WAITING' : 'ACTIVE'
-      tx.insert('membership', { groupId: group.groupId, userId, displayName, email: null, phone, role: 'MEMBER', status })
-      return { userId }
+      const plan = await joinPlan(group, userId)
+      tx.insert('membership', {
+        groupId: group.groupId, userId, displayName, email: null, phone, role: 'MEMBER', status: plan.status,
+        joinedCycle: plan.joinedCycle, payoutPosition: plan.order ? plan.order.indexOf(userId) + 1 : null,
+      })
+      applyJoinPlan(tx, group, plan)
+      return { userId, status: plan.status }
     })
   },
 
@@ -262,11 +291,14 @@ export const actions = {
       }
       const displayName = String(a.displayName ?? '').trim()
       if (!displayName) throw new RuleError('VALIDATION', 'displayName')
-      // Joining after the payout order is drawn: wait for the next rotation (not due, not in order yet).
-      const status = group.currentCycle ? 'WAITING' : 'ACTIVE'
-      tx.insert('membership', { groupId: group.groupId, userId: caller.sub, displayName, email: caller.email, role: invite.role, status })
+      const plan = await joinPlan(group, caller.sub)
+      tx.insert('membership', {
+        groupId: group.groupId, userId: caller.sub, displayName, email: caller.email, role: invite.role, status: plan.status,
+        joinedCycle: plan.joinedCycle, payoutPosition: plan.order ? plan.order.indexOf(caller.sub) + 1 : null,
+      })
+      applyJoinPlan(tx, group, plan)
       tx.update('invite', { id: invite.id }, { status: 'ACCEPTED' })
-      return { groupId: group.groupId }
+      return { groupId: group.groupId, status: plan.status }
     })
   },
 
@@ -430,7 +462,11 @@ export const actions = {
       const number = Math.max(0, ...cycles.map((c) => c.number)) + 1
       const version = latest.version + 1
       tx.insert('constitution_version', { ...latest, version, payoutOrder: order, lotterySeed: seed, effectiveFromCycle: number })
-      for (const [i, userId] of order.entries()) tx.update('membership', { groupId: group.groupId, userId }, { payoutPosition: i + 1 })
+      for (const [i, userId] of order.entries()) {
+        // Members added between rounds start paying from this cycle; existing members keep their joined cycle.
+        const member = members.find((m) => m.userId === userId)
+        tx.update('membership', { groupId: group.groupId, userId }, { payoutPosition: i + 1, ...(member?.joinedCycle == null ? { joinedCycle: number } : {}) })
+      }
       const startsAt = now()
       const { deadline } = cycleDates(startsAt, latest.frequency, latest.deadlineDayOffset)
       tx.insert('cycle', { groupId: group.groupId, number, rotation: group.rotation, startsAt: startsAt.toISOString(), deadline, recipientUserId: order[0], status: 'OPEN' })

@@ -12,7 +12,7 @@ GroupSave is our group's record book. Each cycle everyone pays the same amount, 
 
 **Example:** 10 members each pay UGX 50,000 a month. Each month one member collects UGX 500,000. After 10 months everyone has paid and received UGX 500,000.
 
-Two members who have not collected yet can swap their turns. The treasurer records the swap.
+Two members who have not collected yet can swap their turns. The treasurer records the swap. New members can join after a payout: they pay from the open cycle and collect at the end of the round.
 
 ## Why join
 
