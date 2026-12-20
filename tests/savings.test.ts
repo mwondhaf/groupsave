@@ -105,4 +105,25 @@ describe('savings and loan actions', () => {
     await deposit(B.sub, 10_000)
     await expect(loanRequest()).rejects.toMatchObject({ code: 'VALIDATION' })
   })
+
+  it('edits setup rules and currency before the start, and locks them once started or used', async () => {
+    const rules = {
+      contributionAmount: 60_000, frequency: 'WEEKLY', deadlineDayOffset: 5, lateFine: 1_000,
+      welfareLevy: 2_000, signatoriesRequired: 3, exitRules: 'Save weekly.',
+    }
+    await actions.updateRules({ groupId: G, ...rules }, A)
+    let reg = await actions.getRegister({ groupId: G }, A)
+    expect(reg.constitution).toMatchObject({ ...rules, version: 2 })
+    expect(reg.group.constitutionVersion).toBe(2)
+
+    await actions.setCurrency({ groupId: G, currency: 'KES' }, A)
+    reg = await actions.getRegister({ groupId: G }, A)
+    expect(reg.group.currency).toBe('KES')
+
+    await deposit(A.sub, 100_000)
+    await expect(actions.setCurrency({ groupId: G, currency: 'USD' }, A)).rejects.toMatchObject({ code: 'LOCKED' })
+
+    sqlite.prepare('UPDATE savings_group SET current_cycle = 1 WHERE group_id = ?').run(G)
+    await expect(actions.updateRules({ groupId: G, ...rules, contributionAmount: 70_000 }, A)).rejects.toMatchObject({ code: 'NOT_APPROVED' })
+  })
 })

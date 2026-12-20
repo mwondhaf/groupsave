@@ -40,6 +40,9 @@ test('a treasurer creates a group and a new member joins from the invite link', 
   await screen.getByLabel('Contribution (UGX)').fill('50000')
   await screen.getByRole('button', 'Save').tap()
   await expect(screen.getByRole('heading', 'Settings')).toBeVisible()
+  await screen.getByLabel('Exit rules').fill('Save monthly.')
+  await screen.getByRole('button', { name: 'Save rules' }).tap()
+  await expect(screen.getByText('Rules saved')).toBeVisible()
   await screen.getByLabel('How to pay').fill('MTN Mobile Money: 0772 000 000')
   await screen.getByRole('button', 'Save').tap()
   await expect(screen.getByText('Saved')).toBeVisible()
@@ -105,8 +108,8 @@ test('a treasurer creates a group and a new member joins from the invite link', 
   await expect(screen.getByRole('heading', { name: 'Welfare fund' })).toBeVisible()
   await expect(screen.getByRole('heading', { name: 'Unit trust' })).toBeVisible()
 
-  // Savings and loans: two deposits, a loan seconded by Member A, given, then an interest-only payment.
-  await screen.getByRole('link', { name: 'Savings & loans' }).tap()
+  // Savings and loans: record a deposit straight from Home, a second deposit, a loan seconded by Member A, given, then an interest-only payment.
+  await screen.getByRole('link', { name: 'Home' }).tap()
   await screen.getByRole('button', { name: 'Record deposit' }).tap()
   await screen.getByLabel('Member').selectOption({ label: 'Treasurer T' })
   await screen.getByLabel('Amount (UGX)').fill('100000')

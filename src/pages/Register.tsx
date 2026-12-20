@@ -18,7 +18,7 @@ import { confirm, dismiss, type Op, type OutboxItem } from '../offline/outbox'
 import GroupNav from './GroupNav'
 import { payloadOf } from './Votes'
 import {
-  cyclesWithoutPayoutTo, investedThisCycle, isReversed, METHODS, OFFSET, offsetThisCycle, owes, owesTotal, payoutAllowed, pot, proposalUsed, refundDue, txnRequired, welfare,
+  cyclesWithoutPayoutTo, investedThisCycle, isReversed, METHODS, OFFSET, offsetThisCycle, owes, owesTotal, payoutAllowed, pot, proposalUsed, refundDue, savingsBalance, savingsPool, txnRequired, welfare,
 } from '../server/rules'
 import { cycleLabel, formatDate, formatDay, formatMoney, t } from '../i18n'
 import { cycleStats } from '../lib/stats'
@@ -64,6 +64,8 @@ export default function Register({ groupId, userId }: { groupId: string; userId:
   const stats = cycleStats(cycles, members, entries, c.contributionAmount)
   const potNow = cycle ? pot(entries, cycle.number) : 0
   const canPayOut = !!cycle && payoutAllowed(members, entries, cycle.number, c.contributionAmount)
+  const savingsPoolNow = savingsPool(entries)
+  const mySavings = savingsBalance(entries, userId)
 
   async function queue(op: Op, args: Record<string, unknown>, photo?: Blob) {
     setError(undefined)
@@ -186,6 +188,24 @@ export default function Register({ groupId, userId }: { groupId: string; userId:
           </Link>
         </>
       )}
+
+      <Card size="sm">
+        <CardContent className="flex flex-col gap-2">
+          <div className="flex items-center justify-between gap-2">
+            <span className={label}>{t('nav.savings')}</span>
+            <Link to="/g/$groupId/savings" params={{ groupId }} className="inline-flex items-center gap-1 text-xs tracking-wide text-primary uppercase">
+              {t('savings.open')}<ChevronRightIcon className="size-3.5" />
+            </Link>
+          </div>
+          <div className="flex justify-between gap-2 text-sm"><span className="text-muted-foreground">{t('savings.pool')}</span><strong className="tabular-nums">{formatMoney(savingsPoolNow)}</strong></div>
+          <div className="flex justify-between gap-2 text-sm"><span className="text-muted-foreground">{t('savings.yourSavings')}</span><strong className="tabular-nums">{formatMoney(mySavings)}</strong></div>
+          {treasurer && (
+            <Button variant="secondary" size="sm" className="self-start" nativeButton={false} render={<Link to="/g/$groupId/savings" params={{ groupId }} search={{ deposit: 1 }} />}>
+              {t('savings.recordDeposit')}
+            </Button>
+          )}
+        </CardContent>
+      </Card>
 
       {outbox.length > 0 && (
         <div className="flex flex-col gap-2">

@@ -12,7 +12,7 @@ import { errorText, useCall, useRegister, type Register } from '../api'
 import { shareToWhatsApp } from '../lib/share'
 import { hasStarted } from '../server/rules'
 import { payloadOf } from './Votes'
-import { t } from '../i18n'
+import { CURRENCIES, t } from '../i18n'
 import GroupNav from './GroupNav'
 import { STANDARD_GUIDE } from './Guide'
 
@@ -25,12 +25,15 @@ export default function Settings({ groupId, userId }: { groupId: string; userId:
   const [copied, setCopied] = useState(false)
   const [saved, setSaved] = useState(false)
   const [nameSaved, setNameSaved] = useState(false)
+  const [currencySaved, setCurrencySaved] = useState(false)
+  const [rulesSaved, setRulesSaved] = useState(false)
+  const [rulesProposed, setRulesProposed] = useState(false)
   const [guideSaved, setGuideSaved] = useState(false)
   const [guideText, setGuideText] = useState<string>()
   const [editing, setEditing] = useState<string>() // member whose name/phone form is open
 
   if (!reg) return <p>{loadError ?? t('app.loading')}</p>
-  const { group, members } = reg
+  const { group, members, constitution: c, entries } = reg
   if (members.find((m) => m.userId === userId)?.role !== 'TREASURER') {
     return (
       <main className="flex flex-col gap-4">
@@ -48,6 +51,47 @@ export default function Settings({ groupId, userId }: { groupId: string; userId:
     e.preventDefault()
     const name = String(new FormData(e.currentTarget).get('name') ?? '').trim()
     action.mutate({ name: 'setGroupName', args: { groupId, name } }, { onSuccess: () => setNameSaved(true) })
+  }
+
+  function saveCurrency(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault()
+    const currency = String(new FormData(e.currentTarget).get('currency') ?? '')
+    action.mutate({ name: 'setCurrency', args: { groupId, currency } }, { onSuccess: () => setCurrencySaved(true) })
+  }
+
+  function saveRules(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault()
+    setRulesSaved(false)
+    setRulesProposed(false)
+    const f = new FormData(e.currentTarget)
+    const values = {
+      contributionAmount: Number(f.get('contributionAmount')),
+      frequency: String(f.get('frequency') ?? ''),
+      deadlineDayOffset: Number(f.get('deadlineDayOffset')),
+      lateFine: Number(f.get('lateFine')),
+      welfareLevy: Number(f.get('welfareLevy')),
+      signatoriesRequired: Number(f.get('signatoriesRequired')),
+      exitRules: String(f.get('exitRules') ?? '').trim(),
+    }
+    if (!started) {
+      action.mutate({ name: 'updateRules', args: { groupId, ...values } }, { onSuccess: () => setRulesSaved(true) })
+      return
+    }
+    const changes: Record<string, unknown> = {}
+    if (values.contributionAmount !== c.contributionAmount) changes.contributionAmount = values.contributionAmount
+    if (values.frequency !== c.frequency) changes.frequency = values.frequency
+    if (values.deadlineDayOffset !== c.deadlineDayOffset) changes.deadlineDayOffset = values.deadlineDayOffset
+    if (values.lateFine !== c.lateFine) changes.lateFine = values.lateFine
+    if (values.welfareLevy !== c.welfareLevy) changes.welfareLevy = values.welfareLevy
+    if (values.signatoriesRequired !== c.signatoriesRequired) changes.signatoriesRequired = values.signatoriesRequired
+    if (values.exitRules !== (c.exitRules ?? '')) changes.exitRules = values.exitRules
+    if (!Object.keys(changes).length) return
+    if (confirm(t('settings.rulesVoteConfirm'))) {
+      action.mutate(
+        { name: 'propose', args: { groupId, kind: 'RULE_CHANGE', payload: JSON.stringify(changes) } },
+        { onSuccess: () => setRulesProposed(true) },
+      )
+    }
   }
 
   function saveInstructions(e: FormEvent<HTMLFormElement>) {
@@ -101,6 +145,78 @@ export default function Settings({ groupId, userId }: { groupId: string; userId:
               <div className="flex items-center gap-3">
                 <Button type="submit" disabled={action.isPending}>{t('settings.saveName')}</Button>
                 {nameSaved && <span className="text-sm text-muted-foreground" role="status">{t('settings.nameSaved')}</span>}
+              </div>
+            </FieldGroup>
+          </form>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="font-serif text-xl font-normal">{t('settings.currencyTitle')}</CardTitle>
+          <CardDescription>{entries.length ? t('settings.currencyLocked') : t('settings.currencyHint')}</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <form onSubmit={saveCurrency}>
+            <FieldGroup>
+              <Field>
+                <FieldLabel htmlFor="settings-currency">{t('form.currency')}</FieldLabel>
+                <NativeSelect id="settings-currency" name="currency" className="w-full" defaultValue={group.currency} disabled={entries.length > 0} onChange={() => setCurrencySaved(false)}>
+                  {CURRENCIES.map((x) => <NativeSelectOption key={x} value={x}>{x}</NativeSelectOption>)}
+                </NativeSelect>
+              </Field>
+              <div className="flex items-center gap-3">
+                <Button type="submit" disabled={action.isPending || entries.length > 0}>{t('settings.saveCurrency')}</Button>
+                {currencySaved && <span className="text-sm text-muted-foreground" role="status">{t('settings.currencySaved')}</span>}
+              </div>
+            </FieldGroup>
+          </form>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="font-serif text-xl font-normal">{t('rules.title')}</CardTitle>
+          <CardDescription>{started ? t('settings.rulesVoteHint') : t('settings.rulesEditHint')}</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <form key={`${c.version}-${c.effectiveFromCycle}`} onSubmit={saveRules}>
+            <FieldGroup>
+              <Field>
+                <FieldLabel htmlFor="rule-contribution">{t('form.contribution', { currency: group.currency })}</FieldLabel>
+                <Input id="rule-contribution" name="contributionAmount" type="number" min={1} step={1} required inputMode="numeric" defaultValue={String(c.contributionAmount)} />
+              </Field>
+              <Field>
+                <FieldLabel htmlFor="rule-frequency">{t('form.frequency')}</FieldLabel>
+                <NativeSelect id="rule-frequency" name="frequency" className="w-full" defaultValue={c.frequency}>
+                  {['WEEKLY', 'FORTNIGHTLY', 'MONTHLY'].map((x) => <NativeSelectOption key={x} value={x}>{t(`freq.${x}`)}</NativeSelectOption>)}
+                </NativeSelect>
+              </Field>
+              <Field>
+                <FieldLabel htmlFor="rule-deadline">{t('form.deadlineDays')}</FieldLabel>
+                <Input id="rule-deadline" name="deadlineDayOffset" type="number" min={0} max={30} step={1} required defaultValue={String(c.deadlineDayOffset)} />
+              </Field>
+              <Field>
+                <FieldLabel htmlFor="rule-fine">{t('form.lateFine', { currency: group.currency })}</FieldLabel>
+                <Input id="rule-fine" name="lateFine" type="number" min={0} step={1} required inputMode="numeric" defaultValue={String(c.lateFine)} />
+              </Field>
+              <Field>
+                <FieldLabel htmlFor="rule-levy">{t('form.levy', { currency: group.currency })}</FieldLabel>
+                <Input id="rule-levy" name="welfareLevy" type="number" min={0} step={1} required inputMode="numeric" defaultValue={String(c.welfareLevy)} />
+                <FieldDescription>{t('form.levyHint')}</FieldDescription>
+              </Field>
+              <Field>
+                <FieldLabel htmlFor="rule-signatories">{t('form.signatories')}</FieldLabel>
+                <Input id="rule-signatories" name="signatoriesRequired" type="number" min={2} max={3} step={1} required defaultValue={String(c.signatoriesRequired)} />
+              </Field>
+              <Field>
+                <FieldLabel htmlFor="rule-exit">{t('form.exitRules')}</FieldLabel>
+                <Textarea id="rule-exit" name="exitRules" rows={3} maxLength={1000} defaultValue={c.exitRules ?? ''} />
+              </Field>
+              <div className="flex flex-wrap items-center gap-3">
+                <Button type="submit" disabled={action.isPending || !navigator.onLine}>{started ? t('settings.proposeRules') : t('settings.saveRules')}</Button>
+                {rulesSaved && <span className="text-sm text-muted-foreground" role="status">{t('settings.rulesSaved')}</span>}
+                {rulesProposed && <span className="text-sm text-muted-foreground" role="status">{t('settings.rulesProposed')}</span>}
               </div>
             </FieldGroup>
           </form>
@@ -301,7 +417,7 @@ export default function Settings({ groupId, userId }: { groupId: string; userId:
 
       <Card>
         <CardHeader>
-          <CardTitle className="font-serif text-xl font-normal">{t('rules.title')}</CardTitle>
+          <CardTitle className="font-serif text-xl font-normal">{t('settings.payoutVotes')}</CardTitle>
           <CardDescription>{started ? t('settings.rulesStarted') : t('settings.drawHint')}</CardDescription>
         </CardHeader>
         <CardContent className="flex flex-wrap gap-2">

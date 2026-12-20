@@ -22,10 +22,10 @@ const ACTIVITY = ['SAVINGS_DEPOSIT', 'SAVINGS_WITHDRAWAL', 'SAVINGS_INTEREST', '
 
 const rateText = (bp: number) => `${(bp / 100).toLocaleString('en-UG', { maximumFractionDigits: 2 })}%`
 
-export default function Savings({ groupId, userId }: { groupId: string; userId: string }) {
+export default function Savings({ groupId, userId, openDeposit = false }: { groupId: string; userId: string; openDeposit?: boolean }) {
   const { reg, error: loadError } = useRegister(groupId)
   const action = useCall(groupId)
-  const [openForm, setOpenForm] = useState<string>()
+  const [openForm, setOpenForm] = useState<string | undefined>(openDeposit ? 'deposit' : undefined)
   const [method, setMethod] = useState('CASH')
   const [borrowerId, setBorrowerId] = useState(userId)
   const [amount, setAmount] = useState('')

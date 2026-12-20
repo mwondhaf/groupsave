@@ -106,9 +106,14 @@ const latestConstitution = async (groupId: string) =>
 async function addVersion(tx: Tx, group: Group, changes: Record<string, unknown>) {
   const { createdAt: _c, ...latest } = await latestConstitution(group.groupId)
   const version = latest.version + 1
-  const effectiveFromCycle = group.currentCycle ? group.currentCycle + 1 : 1
+  const started = hasStarted(group)
+  // Between rounds there is no open cycle: the change applies to the next cycle the treasurer starts.
+  const last = started && !group.currentCycle
+    ? await one<{ n: number | null }>('SELECT MAX(number) AS n FROM cycle WHERE group_id = ?', group.groupId)
+    : null
+  const effectiveFromCycle = group.currentCycle ? group.currentCycle + 1 : started ? (last?.n ?? 0) + 1 : 1
   tx.insert('constitution_version', { ...latest, ...changes, version, effectiveFromCycle })
-  if (!group.currentCycle) tx.update('savings_group', { groupId: group.groupId }, { constitutionVersion: version })
+  if (!started) tx.update('savings_group', { groupId: group.groupId }, { constitutionVersion: version })
   return version
 }
 
@@ -289,6 +294,43 @@ export const actions = {
       if (!name) throw new RuleError('VALIDATION', 'name')
       tx.update('savings_group', { groupId: group.groupId }, { name })
       return { name }
+    })
+  },
+
+  async setCurrency(a, caller) {
+    return writeGroup(checkId(a.groupId), async (tx) => {
+      const { group, members } = await loadGroup(a.groupId)
+      requireRole(members, caller.sub, ['TREASURER'])
+      const currency = String(a.currency ?? '')
+      if (!(CURRENCIES as readonly string[]).includes(currency)) throw new RuleError('VALIDATION', 'currency')
+      if (currency !== group.currency) {
+        const entries = await loadEntries(group.groupId)
+        if (entries.length) throw new RuleError('LOCKED', 'currency cannot change after payments are recorded')
+        tx.update('savings_group', { groupId: group.groupId }, { currency })
+      }
+      return { currency }
+    })
+  },
+
+  /** Edit the group's rules before the first cycle; after the start they change by vote (Settings opens it). */
+  async updateRules(a, caller) {
+    return writeGroup(checkId(a.groupId), async (tx) => {
+      const { group, members } = await loadGroup(a.groupId)
+      requireRole(members, caller.sub, ['TREASURER'])
+      if (hasStarted(group)) throw new RuleError('NOT_APPROVED')
+      const changes: Record<string, unknown> = {
+        contributionAmount: int(a.contributionAmount, 'contributionAmount', 1),
+        frequency: String(a.frequency ?? ''),
+        deadlineDayOffset: int(a.deadlineDayOffset, 'deadlineDayOffset', 0, 30),
+        lateFine: int(a.lateFine, 'lateFine'),
+        welfareLevy: int(a.welfareLevy, 'welfareLevy'),
+        signatoriesRequired: int(a.signatoriesRequired, 'signatoriesRequired', 2, 3),
+        exitRules: String(a.exitRules ?? '').trim() || null,
+      }
+      const err = proposalError('RULE_CHANGE', changes, members)
+      if (err) throw new RuleError('VALIDATION', err)
+      const version = await addVersion(tx, group, changes)
+      return { version }
     })
   },
 

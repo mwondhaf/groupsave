@@ -404,5 +404,19 @@
   "type.SAVINGS_SEIZED": "Savings taken (default)",
   "type.LOAN_DISBURSED": "Loan given",
   "type.LOAN_PRINCIPAL": "Loan principal repaid",
-  "type.LOAN_INTEREST": "Loan interest paid"
+  "type.LOAN_INTEREST": "Loan interest paid",
+  "savings.open": "Open savings & loans",
+  "settings.currencyTitle": "Currency",
+  "settings.currencyHint": "The currency all amounts are shown in.",
+  "settings.currencyLocked": "Currency cannot change after payments are recorded.",
+  "settings.saveCurrency": "Save currency",
+  "settings.currencySaved": "Currency saved",
+  "settings.rulesEditHint": "Contribution, frequency, deadline, fine, welfare levy, signatories and exit rules.",
+  "settings.rulesVoteHint": "Changes need a members' vote and apply from the next cycle.",
+  "settings.saveRules": "Save rules",
+  "settings.proposeRules": "Propose changes",
+  "settings.rulesSaved": "Rules saved",
+  "settings.rulesProposed": "Vote started",
+  "settings.rulesVoteConfirm": "Ask members to vote on these rule changes?",
+  "settings.payoutVotes": "Payout draw & votes"
 }

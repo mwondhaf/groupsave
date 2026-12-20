@@ -404,5 +404,19 @@
   "type.SAVINGS_SEIZED": "Okutwalibwa ku kutereka (default)",
   "type.LOAN_DISBURSED": "Omubanja oguwaeddwa",
   "type.LOAN_PRINCIPAL": "Ekitundu ky'omubanja ekisasuddwa",
-  "type.LOAN_INTEREST": "Omukisa gw'omubanja ogusasuddwa"
+  "type.LOAN_INTEREST": "Omukisa gw'omubanja ogusasuddwa",
+  "savings.open": "Ggulawo okutereka & amabanja",
+  "settings.currencyTitle": "Ssente",
+  "settings.currencyHint": "Ssente zonna zilabikira mu nsimbi zino.",
+  "settings.currencyLocked": "Ssente tezisobola kukyusibwa nga okusasula kuwandiikiddwa.",
+  "settings.saveCurrency": "Tereka ssente",
+  "settings.currencySaved": "Ssente ziterekeddwa",
+  "settings.rulesEditHint": "Omusaasaanya, emirundi, olunaku, okubonerezebwa, welfare levy, abakasanyi n'amateeka g'okufuluma.",
+  "settings.rulesVoteHint": "Enkyukakyuka zeetaaga okulonda kwa bammemba era zikola okuva mu cycle eddako.",
+  "settings.saveRules": "Tereka amateeka",
+  "settings.proposeRules": "Teeka enkyukakyuka",
+  "settings.rulesSaved": "Amateeka gaterekiddwa",
+  "settings.rulesProposed": "Okulonda kutandise",
+  "settings.rulesVoteConfirm": "Saba bammemba balonde enkyukakyuka zino ku mateeka?",
+  "settings.payoutVotes": "Akalulu k'okugabula n'okulonda"
 }
