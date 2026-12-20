@@ -167,7 +167,10 @@ export default function Register({ groupId, userId }: { groupId: string; userId:
             <CardContent className="flex flex-col gap-3">
               <div className="flex items-start justify-between gap-2">
                 <p className={`min-w-0 pt-1 ${label}`}>{t('reg.cycle', { n: cycle.number, name: name(cycle.recipientUserId), deadline: formatDay(cycle.deadline) })}</p>
-                <Button variant="ghost" size="icon-lg" className="-mt-2 -mr-2 size-10 shrink-0" onClick={share} aria-label={t('reg.share')} title={t('reg.share')}><Share2Icon /></Button>
+                <div className="-mt-2 -mr-2 flex shrink-0 items-center">
+                  <HowToPay groupId={groupId} text={group.paymentInstructions} treasurer={treasurer} />
+                  <Button variant="ghost" size="icon-lg" className="size-10 shrink-0" onClick={share} aria-label={t('reg.share')} title={t('reg.share')}><Share2Icon /></Button>
+                </div>
               </div>
               <div className="grid grid-cols-2 gap-4">
                 <p className="flex flex-col gap-1"><span className={label}>{t('reg.pot')}</span><strong className="font-serif text-3xl font-normal tabular-nums">{formatMoney(potNow)}</strong></p>
@@ -195,7 +198,6 @@ export default function Register({ groupId, userId }: { groupId: string; userId:
                   height={64}
                 />
               )}
-              <HowToPay groupId={groupId} text={group.paymentInstructions} treasurer={treasurer} />
             </CardContent>
           </Card>
           {meRow && (
@@ -544,14 +546,15 @@ function HowToPay({ groupId, text, treasurer }: { groupId: string; text: string 
   const [copied, setCopied] = useState(false)
   if (!text) {
     return treasurer ? (
-      <Link to="/g/$groupId/settings" params={{ groupId }} className="self-start text-sm text-primary">{t('pay.howAdd')} →</Link>
+      <Link to="/g/$groupId/settings" params={{ groupId }} aria-label={t('pay.howAdd')} title={t('pay.howAdd')} className="inline-flex size-10 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition-colors duration-150 hover:bg-muted hover:text-foreground">
+        <WalletIcon className="size-5" />
+      </Link>
     ) : null
   }
   return (
     <>
-      <Button variant="secondary" className="w-full justify-between" onClick={() => setOpen(true)}>
-        <span className="inline-flex items-center gap-2"><WalletIcon className="size-4 text-primary" />{t('pay.howTitle')}</span>
-        <ChevronRightIcon className="size-4 text-muted-foreground" />
+      <Button variant="ghost" size="icon-lg" className="size-10 shrink-0" onClick={() => setOpen(true)} aria-label={t('pay.howTitle')} title={t('pay.howTitle')}>
+        <WalletIcon />
       </Button>
       <Sheet open={open} onOpenChange={setOpen}>
         <SheetContent side="bottom" className="mx-auto max-h-[85dvh] w-full max-w-[640px] overflow-y-auto rounded-t-2xl">
