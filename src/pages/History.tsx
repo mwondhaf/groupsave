@@ -28,10 +28,7 @@ export default function History({ groupId }: { groupId: string }) {
   return (
     <main className="flex flex-col gap-6">
       <GroupNav groupId={groupId} />
-      <div className="flex flex-col gap-1">
-        <p className="text-xs tracking-wide text-muted-foreground uppercase">{group.name}</p>
-        <h1 className="font-serif text-3xl tracking-tight">{t('hist.title')}</h1>
-      </div>
+      <h1 className="font-serif text-3xl tracking-tight">{t('hist.title')}</h1>
 
       <div className="flex flex-col gap-2">
         <PeriodFilter value={period} onChange={setPeriod} />

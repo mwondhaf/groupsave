@@ -6,6 +6,7 @@ import { Field, FieldDescription, FieldGroup, FieldLabel } from '@/components/ui
 import { Input } from '@/components/ui/input'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { Textarea } from '@/components/ui/textarea'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Link } from '@tanstack/react-router'
 import { useState, type FormEvent } from 'react'
 import { toast } from 'sonner'
@@ -26,6 +27,7 @@ export default function Settings({ groupId, userId }: { groupId: string; userId:
   const [copied, setCopied] = useState(false)
   const [guideText, setGuideText] = useState<string>()
   const [editing, setEditing] = useState<string>() // member whose name/phone form is open
+  const [tab, setTab] = useState<'group' | 'payments' | 'members' | 'payouts'>('group')
 
   if (!reg) return <p>{loadError ?? t('app.loading')}</p>
   const { group, members, constitution: c, entries } = reg
@@ -123,6 +125,14 @@ export default function Settings({ groupId, userId }: { groupId: string; userId:
       <h1 className="font-serif text-3xl tracking-tight text-balance">{t('settings.title')}</h1>
       {action.error && <Alert variant="destructive"><AlertDescription>{errorText(action.error)}</AlertDescription></Alert>}
 
+      <Tabs value={tab} onValueChange={(v) => setTab(v as 'group' | 'payments' | 'members' | 'payouts')}>
+        <TabsList className="grid w-full grid-cols-4">
+          <TabsTrigger value="group">{t('settings.tab.group')}</TabsTrigger>
+          <TabsTrigger value="payments">{t('settings.tab.payments')}</TabsTrigger>
+          <TabsTrigger value="members">{t('settings.tab.members')}</TabsTrigger>
+          <TabsTrigger value="payouts">{t('settings.tab.payouts')}</TabsTrigger>
+        </TabsList>
+        <TabsContent value="group" className="flex flex-col gap-4 pt-2">
       <Card>
         <CardHeader>
           <CardTitle className="font-serif text-xl font-normal">{t('settings.nameTitle')}</CardTitle>
@@ -212,6 +222,8 @@ export default function Settings({ groupId, userId }: { groupId: string; userId:
         </CardContent>
       </Card>
 
+        </TabsContent>
+        <TabsContent value="payments" className="flex flex-col gap-4 pt-2">
       <Card>
         <CardHeader>
           <CardTitle className="font-serif text-xl font-normal">{t('pay.howTitle')}</CardTitle>
@@ -262,6 +274,8 @@ export default function Settings({ groupId, userId }: { groupId: string; userId:
         </CardContent>
       </Card>
 
+        </TabsContent>
+        <TabsContent value="members" className="flex flex-col gap-4 pt-2">
       <Card>
         <CardHeader>
           <CardTitle className="font-serif text-xl font-normal">{t('settings.addTitle')}</CardTitle>
@@ -386,6 +400,8 @@ export default function Settings({ groupId, userId }: { groupId: string; userId:
         })}
       </Card>
 
+        </TabsContent>
+        <TabsContent value="payouts" className="flex flex-col gap-4 pt-2">
       {group.currentCycle && <PayoutOrder groupId={groupId} reg={reg} busy={action.isPending} onSwap={(a, b) => action.mutate({ name: 'swapTurns', args: { groupId, a, b } }, { onSuccess: () => toast.success(t('toast.saved')) })} />}
 
       {betweenRounds && (
@@ -414,6 +430,8 @@ export default function Settings({ groupId, userId }: { groupId: string; userId:
           {started && <Link to="/g/$groupId/votes" params={{ groupId }} className={buttonVariants({ variant: 'secondary' })}>{t('rules.propose')}</Link>}
         </CardContent>
       </Card>
+        </TabsContent>
+      </Tabs>
     </main>
   )
 }

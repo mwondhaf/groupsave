@@ -4,6 +4,7 @@ import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '@/
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Empty, EmptyDescription, EmptyHeader } from '@/components/ui/empty'
 import { Field, FieldGroup, FieldLabel } from '@/components/ui/field'
@@ -27,6 +28,7 @@ const rateText = (bp: number) => `${(bp / 100).toLocaleString('en-UG', { maximum
 export default function Savings({ groupId, userId, openDeposit = false }: { groupId: string; userId: string; openDeposit?: boolean }) {
   const { reg, error: loadError } = useRegister(groupId)
   const action = useCall(groupId)
+  const [tab, setTab] = useState<'savings' | 'loans'>('savings')
   const [openForm, setOpenForm] = useState<string | undefined>(openDeposit ? 'deposit' : undefined)
   const [method, setMethod] = useState('CASH')
   const [borrowerId, setBorrowerId] = useState(userId)
@@ -149,6 +151,12 @@ export default function Savings({ groupId, userId, openDeposit = false }: { grou
         <Card size="sm"><CardContent className="flex flex-col gap-1"><span className="text-xs tracking-wide text-muted-foreground uppercase">{t('savings.available')}</span><strong className="font-serif text-2xl tabular-nums">{formatMoney(myFree)}</strong></CardContent></Card>
       </div>
 
+      <Tabs value={tab} onValueChange={(v) => setTab(v as 'savings' | 'loans')}>
+        <TabsList className="grid w-full grid-cols-2">
+          <TabsTrigger value="savings">{t('nav.savingsShort')}</TabsTrigger>
+          <TabsTrigger value="loans">{t('loan.tab')}</TabsTrigger>
+        </TabsList>
+        <TabsContent value="savings" className="flex flex-col gap-4 pt-2">
       {treasurer && (
         <div className="flex flex-wrap gap-2">
           <Button variant={openForm === 'deposit' ? 'default' : 'secondary'} onClick={() => { setOpenForm(openForm === 'deposit' ? undefined : 'deposit'); setMethod('CASH') }}>{t('savings.recordDeposit')}</Button>
@@ -184,6 +192,42 @@ export default function Savings({ groupId, userId, openDeposit = false }: { grou
         </Card>
       )}
 
+      <Accordion className="rounded-xl bg-card ring-1 ring-foreground/10">
+        <AccordionItem value="activity" className="border-b-0">
+          <AccordionTrigger className="px-4 py-3">{t('savings.activity')}</AccordionTrigger>
+          <AccordionContent className="px-4">
+            <div className="flex flex-col gap-3">
+              <PeriodFilter value={activityPeriod} onChange={setActivityPeriod} />
+              <NativeSelect size="sm" aria-label={t('filter.type')} value={activityKind} onChange={(e) => setActivityKind(e.target.value as ActivityKind)} className="w-auto self-start">
+                <NativeSelectOption value="all">{t('filter.kind.all')}</NativeSelectOption>
+                {ACTIVITY_KINDS.filter((k) => k !== 'all').map((k) => <NativeSelectOption key={k} value={k}>{t(`filter.activity.${k}`)}</NativeSelectOption>)}
+              </NativeSelect>
+              {activity.length === 0 ? (
+                <Empty><EmptyHeader><EmptyDescription>{t('savings.noActivity')}</EmptyDescription></EmptyHeader></Empty>
+              ) : (
+                <Card className="gap-0 py-0">
+                  {activity.map((e) => {
+                    const out = e.type === 'SAVINGS_WITHDRAWAL' || e.type === 'SAVINGS_SEIZED' || e.type === 'SAVINGS_TO_CONTRIBUTION' || e.type === 'LOAN_DISBURSED'
+                    return (
+                      <div key={e.id} className="flex items-start justify-between gap-2 border-b border-border/60 px-4 py-3 last:border-b-0">
+                        <div className="flex min-w-0 flex-col gap-0.5">
+                          <span className="truncate font-serif">{t(`type.${e.type}`)}{e.userId ? ` · ${name(e.userId)}` : ''}</span>
+                          <span className="text-xs text-muted-foreground">
+                            {[formatDate(e.recordedAt), e.paymentMethod && t(`method.${e.paymentMethod}`), e.transactionId, e.reason].filter(Boolean).join(' · ')}
+                          </span>
+                        </div>
+                        <strong className={out ? 'shrink-0 tabular-nums text-destructive' : 'shrink-0 tabular-nums'}>{out ? '−' : '+'}{formatMoney(e.amount)}</strong>
+                      </div>
+                    )
+                  })}
+                </Card>
+              )}
+            </div>
+          </AccordionContent>
+        </AccordionItem>
+      </Accordion>
+        </TabsContent>
+        <TabsContent value="loans" className="flex flex-col gap-4 pt-2">
       <Card>
         <CardHeader>
           <CardTitle className="font-serif text-xl font-normal">{t('loan.request')}</CardTitle>
@@ -423,40 +467,8 @@ export default function Savings({ groupId, userId, openDeposit = false }: { grou
         </Accordion>
       )}
 
-      <Accordion className="rounded-xl bg-card ring-1 ring-foreground/10">
-        <AccordionItem value="activity" className="border-b-0">
-          <AccordionTrigger className="px-4 py-3">{t('savings.activity')}</AccordionTrigger>
-          <AccordionContent className="px-4">
-            <div className="flex flex-col gap-3">
-              <PeriodFilter value={activityPeriod} onChange={setActivityPeriod} />
-              <NativeSelect size="sm" aria-label={t('filter.type')} value={activityKind} onChange={(e) => setActivityKind(e.target.value as ActivityKind)} className="w-auto self-start">
-                <NativeSelectOption value="all">{t('filter.kind.all')}</NativeSelectOption>
-                {ACTIVITY_KINDS.filter((k) => k !== 'all').map((k) => <NativeSelectOption key={k} value={k}>{t(`filter.activity.${k}`)}</NativeSelectOption>)}
-              </NativeSelect>
-              {activity.length === 0 ? (
-                <Empty><EmptyHeader><EmptyDescription>{t('savings.noActivity')}</EmptyDescription></EmptyHeader></Empty>
-              ) : (
-                <Card className="gap-0 py-0">
-                  {activity.map((e) => {
-                    const out = e.type === 'SAVINGS_WITHDRAWAL' || e.type === 'SAVINGS_SEIZED' || e.type === 'SAVINGS_TO_CONTRIBUTION' || e.type === 'LOAN_DISBURSED'
-                    return (
-                      <div key={e.id} className="flex items-start justify-between gap-2 border-b border-border/60 px-4 py-3 last:border-b-0">
-                        <div className="flex min-w-0 flex-col gap-0.5">
-                          <span className="truncate font-serif">{t(`type.${e.type}`)}{e.userId ? ` · ${name(e.userId)}` : ''}</span>
-                          <span className="text-xs text-muted-foreground">
-                            {[formatDate(e.recordedAt), e.paymentMethod && t(`method.${e.paymentMethod}`), e.transactionId, e.reason].filter(Boolean).join(' · ')}
-                          </span>
-                        </div>
-                        <strong className={out ? 'shrink-0 tabular-nums text-destructive' : 'shrink-0 tabular-nums'}>{out ? '−' : '+'}{formatMoney(e.amount)}</strong>
-                      </div>
-                    )
-                  })}
-                </Card>
-              )}
-            </div>
-          </AccordionContent>
-        </AccordionItem>
-      </Accordion>
+        </TabsContent>
+      </Tabs>
     </main>
   )
 }

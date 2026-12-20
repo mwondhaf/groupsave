@@ -117,7 +117,7 @@ function Gate() {
 
   if (!user && session.isPending && !publicPage) return <p className="px-6 pt-16 text-muted-foreground">{t('app.loading')}</p>
   return (
-    <div key={lang} className="mx-auto flex w-full max-w-[640px] flex-col gap-6 px-5 pt-8 pb-16">
+    <div key={lang} className="mx-auto flex w-full max-w-[640px] flex-col gap-6 px-5 pt-8 pb-28">
       <header className="flex items-center justify-between gap-4">
         <Link to="/" className="font-serif text-3xl leading-none tracking-tight text-foreground">
           Group<em className="text-primary italic">Save</em>
