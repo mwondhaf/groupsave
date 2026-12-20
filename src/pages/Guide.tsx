@@ -15,9 +15,8 @@ export default function Guide({ groupId }: { groupId?: string }) {
   return (
     <main className="flex flex-col gap-4">
       <Link to={groupId ? '/g/$groupId' : '/'} params={groupId ? { groupId } : undefined} className="inline-flex items-center gap-1 self-start text-xs tracking-wide text-muted-foreground uppercase">
-        <ChevronLeftIcon className="size-4" />{q.data?.name ?? t('guide.app')}
+        <ChevronLeftIcon className="size-4" />{groupId ? (q.data?.name ?? t('guide.app')) : t('app.back')}
       </Link>
-      {q.data && <p className="text-xs tracking-wide text-muted-foreground uppercase">{t('guide.for', { group: q.data.name })}</p>}
       <article className="text-[0.95rem]"><Markdown text={q.data?.guide || standard} /></article>
     </main>
   )
