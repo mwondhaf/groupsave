@@ -197,7 +197,6 @@
   "error.VALIDATION": "Kikebere ebikwata ku nsonga: {detail}",
   "error.FORBIDDEN": "Tewakirizibwa kukola kino.",
   "error.NOT_FOUND": "Tekizuliddwa.",
-  "error.NOT_PILOT": "Okukola ebibiina kukkirizibwa gokka ku ba treasurer ab'okugezesa okutuusa kati.",
   "error.LOCKED": "Tekisoboka mu kiseera kino. {detail}",
   "error.NOT_APPROVED": "Kino kyetaaga okulonda okwayita.",
   "error.OVERPAYMENT": "Esukka ku ky'aba ayinza okusasula. {detail}",

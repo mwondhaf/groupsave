@@ -4,7 +4,7 @@
 // sign-in limit is 3 a minute, so wait a minute between runs.
 import { test } from '@e2e-dev/web'
 import { expect } from 'e2e'
-import { codeFor, pilotEmail } from './support/local'
+import { codeFor, testEmail } from './support/local'
 
 test('a treasurer creates a group and a new member joins from the invite link', async ({ app, screen, browser }) => {
   async function requestCode(email: string) {
@@ -23,7 +23,7 @@ test('a treasurer creates a group and a new member joins from the invite link', 
     await expect(screen.getByText(name)).toBeVisible()
   }
 
-  const treasurer = pilotEmail()
+  const treasurer = testEmail()
   const member = `e2e-${Date.now()}@example.test`
   const group = `E2E group ${Date.now()}`
   const renamed = `${group} renamed`

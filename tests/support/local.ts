@@ -1,6 +1,6 @@
 // Local-dev helpers for e2e tests: the sign-in code Better Auth stored (plain text by default) in the
-// local D1 that `npm run dev` uses, and the pilot email from the gitignored .dev.vars.
-import { readdirSync, readFileSync, statSync } from 'node:fs'
+// local D1 that `npm run dev` uses.
+import { readdirSync, statSync } from 'node:fs'
 import { DatabaseSync } from 'node:sqlite'
 
 const D1_DIR = '.wrangler/state/v3/d1/miniflare-D1DatabaseObject'
@@ -24,10 +24,7 @@ export async function codeFor(email: string): Promise<string> {
   throw new Error(`no sign-in code stored for ${email}`)
 }
 
-/** The first PILOT_CREATORS address in .dev.vars: only pilots may create groups. */
-export function pilotEmail(): string {
-  const line = readFileSync('.dev.vars', 'utf8').split('\n').find((l) => l.startsWith('PILOT_CREATORS='))
-  const email = line?.slice('PILOT_CREATORS='.length).split(',')[0].trim()
-  if (!email) throw new Error('set PILOT_CREATORS in .dev.vars')
-  return email
+/** Any email may sign in and create a group; the local dev server logs its code. */
+export function testEmail(): string {
+  return process.env.E2E_EMAIL ?? 'e2e-treasurer@example.test'
 }

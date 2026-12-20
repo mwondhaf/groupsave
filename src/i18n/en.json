@@ -195,7 +195,6 @@
   "error.VALIDATION": "Please check the details: {detail}",
   "error.FORBIDDEN": "You are not allowed to do this.",
   "error.NOT_FOUND": "Not found.",
-  "error.NOT_PILOT": "Creating groups is limited to pilot treasurers for now.",
   "error.LOCKED": "Not possible at this stage. {detail}",
   "error.NOT_APPROVED": "This needs a passed vote first.",
   "error.OVERPAYMENT": "More than the member owes. {detail}",

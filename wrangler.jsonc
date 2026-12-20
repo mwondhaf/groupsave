@@ -1,4 +1,4 @@
-// GroupSave Worker: TanStack Start + D1 + R2 + Cron (plan.md). Secrets (BETTER_AUTH_SECRET, PILOT_CREATORS, RESEND_API_KEY) via
+// GroupSave Worker: TanStack Start + D1 + R2 + Cron (plan.md). Secrets (BETTER_AUTH_SECRET, RESEND_API_KEY) via
 // `wrangler secret put`, and `.dev.vars` locally.
 {
   "$schema": "node_modules/wrangler/config-schema.json",

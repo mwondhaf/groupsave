@@ -172,8 +172,6 @@ export const actions = {
   // ----- group setup (US1) -----
 
   async createGroup(a, caller) {
-    const pilot = (env.PILOT_CREATORS ?? '').split(',').map((s) => s.trim().toLowerCase()).filter(Boolean)
-    if (!pilot.includes(caller.email)) throw new RuleError('NOT_PILOT')
     const name = String(a.name ?? '').trim()
     const displayName = String(a.displayName ?? '').trim()
     if (!name || !displayName) throw new RuleError('VALIDATION', 'name')
