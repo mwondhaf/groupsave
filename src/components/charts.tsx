@@ -16,7 +16,7 @@ export function Bars({ data, target, targetLabel, format, height = 120 }: {
   const pct = (n: number) => `${(n / max) * 100}%`
   const a = active == null ? null : data[active]
   return (
-    <div className="flex flex-col gap-1">
+    <div className={`flex flex-col gap-1 ${target ? 'pt-4' : ''}`}>
       <div className="relative" style={{ height }} onPointerLeave={() => setActive(null)}>
         {target != null && target > 0 && (
           <div className="pointer-events-none absolute inset-x-0 border-t-[1.5px] border-dashed border-muted-foreground" style={{ bottom: pct(target) }}>

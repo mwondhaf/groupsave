@@ -69,7 +69,7 @@ export default function Votes({ groupId, userId }: { groupId: string; userId: st
                 {' · '}{t('votes.closes', { date: formatDate(p.closesAt) })}
               </p>
               {mine ? (
-                <Badge variant="outline">{t('votes.voted', { choice: mine.yes ? t('votes.yes') : t('votes.no') })}</Badge>
+                <Badge variant="outline">{mine.yes ? t('votes.votedYes') : t('votes.votedNo')}</Badge>
               ) : !eligible ? (
                 <p className="text-sm text-muted-foreground">{t('votes.notEligible')}</p>
               ) : (
