@@ -8,6 +8,8 @@ GroupSave **keeps records only**. It never holds, sends or moves money. Members 
 
 **Open the app:** <https://groupsave.boxkubox.workers.dev>
 
+<p align="center"><img src="docs/screenshots/03-register.png" width="240" alt="The Register page: the current cycle, pot, welfare fund and who has paid"> &nbsp; <img src="docs/screenshots/05-statement.png" width="240" alt="A member statement: saved so far, owed now and payout"> &nbsp; <img src="docs/screenshots/06-savings.png" width="240" alt="Savings and loans: the pool, outstanding loans and your savings"></p>
+
 ---
 
 ## Contents
@@ -79,6 +81,8 @@ You don't need to install anything, and there are no passwords.
 4. **Type the code** and tap **Sign in**.
 5. **Enter your name** as your group knows you.
 
+<p align="center"><img src="docs/screenshots/01-sign-in.png" width="280" alt="Signing in with your email"></p>
+
 **Tip: add it to your home screen.** To open GroupSave like any other app:
 - **Android (Chrome):** tap the ⋮ menu, then **Add to Home screen** or **Install app**.
 - **iPhone (Safari):** tap the Share button, then **Add to Home Screen**.
@@ -95,6 +99,8 @@ Once you are in a group, the bar at the bottom of the screen has four buttons:
 | **More** | Votes, History (charts and a "who paid when" grid), Rules, the New member guide, and Settings (treasurers only). |
 
 The **‹** arrow at the top takes you back to **My groups**, which lists all your groups. Treasurers also get a ⚙ **Settings** button at the top right.
+
+<p align="center"><img src="docs/screenshots/11-more.png" width="280" alt="The More menu: Votes, History, Rules, Settings and the New member guide"></p>
 
 ---
 
@@ -119,6 +125,8 @@ On **My groups**, tap **Create a group** and fill in:
 
 You become the group's first **treasurer**.
 
+<p align="center"><img src="docs/screenshots/02-create-group.png" width="280" alt="The Create a group form"></p>
+
 ### 2. Add how-to-pay instructions
 
 Go to **Settings → Payments** and write how members should pay, for example:
@@ -140,6 +148,8 @@ Go to **Settings → Members**:
 
 When someone opens the link and signs in, they join the group. A member invited by email also sees the invitation under **Invitations for you** the next time they sign in.
 
+<p align="center"><img src="docs/screenshots/09-settings-members.png" width="280" alt="Settings, Members tab: add a member without the app or invite one with the app"></p>
+
 ### 4. Set roles
 
 In **Settings → Members**, choose who does what **before the first cycle starts**:
@@ -152,6 +162,8 @@ After the first cycle starts, changing a role needs a members' vote.
 ### 5. Set the payout order and start
 
 In **Settings → Payouts**, draw the payout order. The app runs a lottery, and the result is shown to everyone. **Drawing the order starts the first cycle.**
+
+<p align="center"><img src="docs/screenshots/10-settings-payouts.png" width="280" alt="Settings, Payouts tab: the payout order and swapping turns"></p>
 
 Before the first cycle starts, you can still edit the rules in **Settings → Group**. Afterwards, rule changes need a members' vote and apply from the next cycle.
 
@@ -178,6 +190,8 @@ The app splits each payment by itself: the contribution comes first, then the we
 - **Paying in parts is fine.** A member counts as paid once their payments add up to what they owe.
 - **The app won't take more than a member owes**, and it won't accept the same transaction ID twice.
 - **If both treasurers record the same cash payment** within 10 minutes, the app asks whether it is a duplicate before saving it.
+
+<p align="center"><img src="docs/screenshots/04-record-payment.png" width="280" alt="Recording an MTN Mobile Money payment with its transaction ID"></p>
 
 ### Fix a mistake
 
@@ -221,6 +235,8 @@ When everyone has collected once, the round is finished. In **Settings → Payou
 
 Only treasurers record payments. Once you have paid, tell your treasurer, or send them the mobile money transaction ID.
 
+<p align="center"><img src="docs/screenshots/05-statement.png" width="260" alt="Your statement"> &nbsp; <img src="docs/screenshots/13-history.png" width="260" alt="History: month-by-month charts and who paid when"></p>
+
 ---
 
 ## The welfare fund
@@ -233,6 +249,8 @@ The welfare fund can only be used after a vote that passes:
 - **Welfare cover:** the fund pays a member's missing contribution so the payout can go ahead. That member then repays the fund from their next payments.
 
 Open **Welfare** to see the balance, the covers being repaid, and every movement of money in and out.
+
+<p align="center"><img src="docs/screenshots/08-welfare.png" width="280" alt="The welfare fund: balance and money in and out"></p>
 
 ---
 
@@ -254,6 +272,8 @@ How a vote works:
 - **Not voting counts as no.**
 - Members who joined after a vote started can't vote on it.
 
+<p align="center"><img src="docs/screenshots/12-votes.png" width="280" alt="An open welfare-payout vote, with buttons to record votes for members without the app"></p>
+
 ---
 
 ## Savings and loans
@@ -271,6 +291,8 @@ Apart from the merry-go-round, members can save in the group's **savings pool** 
 **Repaying.** The borrower pays **simple monthly interest**. They can pay principal and interest together, or interest only with the principal at the end. The interest is **shared among savers** according to how much each has saved.
 
 **If a loan isn't repaid.** The treasurer can mark it in default. The unpaid amount is taken from the borrower's float first, then from the seconders' pledged savings.
+
+<p align="center"><img src="docs/screenshots/06-savings.png" width="260" alt="Savings: the pool, your savings and what you can withdraw"> &nbsp; <img src="docs/screenshots/07-loans.png" width="260" alt="An active loan with its interest, outstanding amount and seconder"></p>
 
 ---
 
