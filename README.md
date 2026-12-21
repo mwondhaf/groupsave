@@ -98,7 +98,7 @@ Once you are in a group, the bar at the bottom of the screen has four buttons:
 | **Welfare** | The welfare fund and the unit trust. |
 | **More** | Votes, History (charts and a "who paid when" grid), Rules, the New member guide, and Settings (treasurers only). |
 
-The **‹** arrow at the top takes you back to **My groups**, which lists all your groups. Treasurers also get a ⚙ **Settings** button at the top right.
+The **grid icon** (four small squares) at the top left opens **My groups**, which lists all your groups. Treasurers also get a ⚙ **Settings** button at the top right.
 
 <p align="center"><img src="docs/screenshots/11-more.png" width="280" alt="The More menu: Votes, History, Rules, Settings and the New member guide"></p>
 

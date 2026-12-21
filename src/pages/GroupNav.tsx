@@ -1,7 +1,7 @@
 // Group navigation: a compact top bar and a bottom feature bar, with the secondary features in a More sheet.
 import { Link, useRouterState } from '@tanstack/react-router'
 import { useState } from 'react'
-import { BookOpenIcon, ChevronLeftIcon, ChevronRightIcon, EllipsisIcon, HistoryIcon, HomeIcon, LandmarkIcon, PiggyBankIcon, ScaleIcon, SettingsIcon, VoteIcon } from 'lucide-react'
+import { BookOpenIcon, ChevronRightIcon, EllipsisIcon, HistoryIcon, HomeIcon, LandmarkIcon, LayoutGridIcon, PiggyBankIcon, ScaleIcon, SettingsIcon, VoteIcon } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { useRegister } from '../api'
@@ -32,8 +32,9 @@ export default function GroupNav({ groupId }: { groupId: string }) {
   return (
     <>
       <div className="flex items-center justify-between gap-2">
-        <Link to="/" aria-label={t('app.back')} className="inline-flex size-9 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition-colors duration-150 hover:bg-muted hover:text-foreground">
-          <ChevronLeftIcon className="size-5" />
+        {/* A grid ("all my groups"), not a chevron: users read a chevron as browser Back. */}
+        <Link to="/" aria-label={t('groups.title')} title={t('groups.title')} className="inline-flex size-9 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition-colors duration-150 hover:bg-muted hover:text-foreground">
+          <LayoutGridIcon className="size-5" />
         </Link>
         <span className="min-w-0 flex-1 truncate text-center text-xs font-medium tracking-wide text-muted-foreground uppercase">{reg?.group.name ?? t('nav.group')}</span>
         {treasurer ? (
